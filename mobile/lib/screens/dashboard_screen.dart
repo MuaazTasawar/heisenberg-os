@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../providers/empire_provider.dart';
 import '../widgets/stat_card.dart';
 import 'empire_screen.dart';
@@ -27,9 +28,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(backgroundColor: Colors.black, title: const Text('HEISENBERG OS', style: TextStyle(color: Color(0xFFFFD700), letterSpacing: 4, fontWeight: FontWeight.bold))),
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        title: const Text('HEISENBERG OS', style: TextStyle(color: Color(0xFFFFD700), letterSpacing: 4, fontWeight: FontWeight.bold)),
+        actions: [
+          IconButton(
+            tooltip: 'Sign out',
+            icon: const Icon(Icons.logout, color: Color(0xFFFFD700)),
+            onPressed: () => context.read<AuthProvider>().logout(),
+          ),
+        ],
+      ),
       body: emp == null
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFFFFD700)))
+          ? (prov.error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(prov.error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)),
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          onPressed: () => context.read<EmpireProvider>().loadState(),
+                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFD700), foregroundColor: Colors.black),
+                          child: const Text('TRY AGAIN', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 2)),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : const Center(child: CircularProgressIndicator(color: Color(0xFFFFD700))))
           : Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -52,9 +81,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   const Text('OPERATIONS', style: TextStyle(color: Colors.grey, letterSpacing: 4, fontSize: 12)),
                   const SizedBox(height: 12),
                   ...[
-                    ('⚗️  Cook Lab', const EmpireScreen()),
-                    ('🚔  DEA Status', const DEAScreen()),
-                    ('⚖️  Call Saul', const LegalScreen()),
+                    ('\u2697\uFE0F  Cook Lab', const EmpireScreen()),
+                    ('\u{1F694}  DEA Status', const DEAScreen()),
+                    ('\u2696\uFE0F  Call Saul', const LegalScreen()),
                   ].map((item) => Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: ListTile(

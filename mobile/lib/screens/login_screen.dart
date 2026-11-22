@@ -1,63 +1,119 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../providers/auth_provider.dart';
-import 'dashboard_screen.dart';
+import '../services/api_service.dart';
+import '../theme.dart';
+import '../utils/validation.dart';
+import '../widgets/form_message.dart';
+import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final emailCtrl = TextEditingController();
-  final passCtrl = TextEditingController();
-  String error = '';
+  final TextEditingController _email = TextEditingController();
+  final TextEditingController _password = TextEditingController();
+  Map<LoginField, String> _errors = const <LoginField, String>{};
+  String? _formError;
+  bool _busy = false;
 
-  Future<void> _login() async {
-    final ok = await context.read<AuthProvider>().login(emailCtrl.text, passCtrl.text);
-    if (ok && mounted) {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const DashboardScreen()));
-    } else {
-      setState(() => error = 'Wrong credentials. No half measures.');
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final errors = validateLogin(email: _email.text, password: _password.text);
+    setState(() {
+      _errors = errors;
+      _formError = null;
+    });
+    if (errors.isNotEmpty) return;
+
+    final auth = context.read<AuthProvider>();
+    setState(() => _busy = true);
+    try {
+      // Signing in changes what the app shows, so there is nothing to navigate to from here.
+      await auth.login(email: _email.text, password: _password.text);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _formError = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final notice = context.select<AuthProvider, String?>((auth) => auth.notice);
+    final formError = _formError;
     return Scaffold(
-      backgroundColor: Colors.black,
-      body: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text('SAY MY NAME', style: TextStyle(color: Color(0xFFFFD700), fontSize: 28, fontWeight: FontWeight.bold, letterSpacing: 4)),
-            const SizedBox(height: 40),
-            if (error.isNotEmpty) Text(error, style: const TextStyle(color: Colors.red)),
-            const SizedBox(height: 12),
-            TextField(controller: emailCtrl, style: const TextStyle(color: Colors.white), decoration: _input('Email')),
-            const SizedBox(height: 12),
-            TextField(controller: passCtrl, obscureText: true, style: const TextStyle(color: Colors.white), decoration: _input('Password')),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _login,
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFD700), foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 16)),
-                child: const Text('I AM THE DANGER', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 2)),
-              ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'SAY MY NAME',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.gold, fontSize: 28, fontWeight: FontWeight.bold, letterSpacing: 4),
+                ),
+                const SizedBox(height: 40),
+                if (notice != null) FormMessage(notice, color: AppColors.gold),
+                if (formError != null) FormMessage(formError, color: AppColors.danger),
+                TextField(
+                  controller: _email,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autocorrect: false,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: appInput('Email', errorText: _errors[LoginField.email]),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _password,
+                  enabled: !_busy,
+                  obscureText: true,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _submit(),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: appInput('Password', errorText: _errors[LoginField.password]),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: _busy ? null : _submit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.gold,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                  child: _busy
+                      ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+                      : const Text('I AM THE DANGER', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 2)),
+                ),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RegisterScreen())),
+                  child: const Text('No identity? Create one', style: TextStyle(color: Colors.grey)),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
-
-  InputDecoration _input(String hint) => InputDecoration(
-    hintText: hint,
-    hintStyle: const TextStyle(color: Colors.grey),
-    enabledBorder: const OutlineInputBorder(borderSide: BorderSide(color: Colors.grey)),
-    focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFFFD700))),
-  );
 }

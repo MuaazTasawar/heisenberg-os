@@ -37,14 +37,16 @@ class _EmpireScreenState extends State<EmpireScreen> {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: () async {
-                  await context.read<EmpireProvider>().cook(effort);
-                  setState(() => msg = 'Batch cooked. Stay sharp.');
+                  final provider = context.read<EmpireProvider>();
+                  await provider.cook(effort);
+                  if (!mounted) return;
+                  setState(() => msg = provider.error ?? 'Batch cooked. Stay sharp.');
                 },
                 style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFD700), foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 16)),
                 child: const Text('START COOK', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 2)),
               ),
             ),
-            if (msg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 16), child: Text(msg, style: const TextStyle(color: Colors.green))),
+            if (msg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 16), child: Text(msg, textAlign: TextAlign.center, style: TextStyle(color: context.watch<EmpireProvider>().error == null ? Colors.green : Colors.red))),
           ],
         ),
       ),
@@ -53,7 +55,7 @@ class _EmpireScreenState extends State<EmpireScreen> {
 
   Widget _stat(String label, String value, Color color) => Expanded(
     child: Container(
-      decoration: BoxDecoration(border: Border.all(color: color.withOpacity(0.5))),
+      decoration: BoxDecoration(border: Border.all(color: color.withValues(alpha: 0.5))),
       padding: const EdgeInsets.all(12),
       child: Column(children: [
         Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11)),

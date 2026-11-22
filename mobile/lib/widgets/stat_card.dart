@@ -10,7 +10,7 @@ class StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(border: Border.all(color: color.withOpacity(0.4))),
+      decoration: BoxDecoration(border: Border.all(color: color.withValues(alpha: 0.4))),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

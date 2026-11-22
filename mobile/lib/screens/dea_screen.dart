@@ -23,7 +23,7 @@ class DEAScreen extends StatelessWidget {
             const SizedBox(height: 32),
             Container(
               padding: const EdgeInsets.all(32),
-              decoration: BoxDecoration(border: Border.all(color: Colors.red.withOpacity(0.5))),
+              decoration: BoxDecoration(border: Border.all(color: Colors.red.withValues(alpha: 0.5))),
               child: Column(children: [
                 Text('${score.toStringAsFixed(0)}%', style: TextStyle(color: color, fontSize: 72, fontWeight: FontWeight.bold)),
                 const Text('THREAT SCORE', style: TextStyle(color: Colors.grey, letterSpacing: 4)),

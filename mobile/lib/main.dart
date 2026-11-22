@@ -1,40 +1,37 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'screens/splash_screen.dart';
+
 import 'providers/auth_provider.dart';
 import 'providers/empire_provider.dart';
+import 'screens/auth_gate.dart';
+import 'services/api_service.dart';
+import 'services/prefs_token_store.dart';
+import 'theme.dart';
 
 void main() {
-  runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => EmpireProvider()),
-      ],
-      child: const HeisenbergApp(),
-    ),
-  );
+  runApp(HeisenbergApp(api: ApiService(tokens: const PrefsTokenStore())));
 }
 
 class HeisenbergApp extends StatelessWidget {
-  const HeisenbergApp({super.key});
+  const HeisenbergApp({super.key, required this.api});
+
+  /// The one connection to the server that the whole app shares.
+  final ApiService api;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Heisenberg OS',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        scaffoldBackgroundColor: Colors.black,
-        colorScheme: ColorScheme.dark(
-          primary: const Color(0xFFFFD700),
-          secondary: const Color(0xFFFFD700),
-        ),
-        textTheme: const TextTheme(
-          bodyMedium: TextStyle(color: Colors.white),
-        ),
+    return MultiProvider(
+      providers: [
+        Provider<ApiService>.value(value: api),
+        ChangeNotifierProvider<AuthProvider>(create: (_) => AuthProvider(api)),
+        ChangeNotifierProvider<EmpireProvider>(create: (_) => EmpireProvider(api)),
+      ],
+      child: MaterialApp(
+        title: 'Heisenberg OS',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        home: const AuthGate(),
       ),
-      home: const SplashScreen(),
     );
   }
 }
