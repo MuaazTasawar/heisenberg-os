@@ -129,9 +129,6 @@ http.interceptors.response.use(
   },
 );
 
-/** @deprecated The pages written for the old API import this; the new pages use `api`. */
-export default http;
-
 async function unwrap<T>(request: Promise<AxiosResponse<Envelope<T>>>): Promise<T> {
   const response = await request;
   return response.data.data as T;

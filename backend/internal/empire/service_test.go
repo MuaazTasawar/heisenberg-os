@@ -125,15 +125,6 @@ func TestFirstAccessCreatesTheEmpireOnce(t *testing.T) {
 	if err != nil || again.ID != emp.ID {
 		t.Errorf("a second read must return the same empire: %v %v", again, err)
 	}
-	if old, _ := GetOrCreate(userID, "ignored"); old.ID != emp.ID {
-		t.Error("GetOrCreate must keep working for existing callers")
-	}
-	if GetEmpireID(userID) != emp.ID {
-		t.Error("GetEmpireID must keep working for existing callers")
-	}
-	if GetEmpireID(987654321) != 0 {
-		t.Error("GetEmpireID of a missing user is 0")
-	}
 }
 
 func TestEveryPlayerHasTheirOwnEmpire(t *testing.T) {

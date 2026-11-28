@@ -1,39 +1,81 @@
-# Heisenberg OS — Mobile
+# Heisenberg OS - Mobile
 
-Flutter mobile client for the Heisenberg OS empire simulation platform.
+The Flutter client of Heisenberg OS, built for Android first: cook, open front businesses, launder
+money, read the DEA file and consult Saul. State is held with Provider, calls go through `http`,
+and the sign-in token is kept with `shared_preferences`.
 
 ## Requirements
 
-- Flutter SDK 3.x+
-- Dart 3.x+
-- Android Studio / Xcode for emulators
+- Flutter (stable channel) with Dart 3.10.7 or newer (`sdk: ^3.10.7` in `pubspec.yaml`)
+- Android Studio and an emulator, or a phone with USB debugging
+- The API running (see the root `README.md`)
 
-## Setup
+## Run it
 
 ```bash
 flutter pub get
 flutter run
 ```
 
-## Environment
+The app needs to know where the API is. The default is `http://10.0.2.2:8080/api/v1`, which is how
+the **Android emulator** reaches the computer it runs on.
 
-Update the base URL in `lib/services/api_service.dart`:
+On a **physical phone**, use the computer's address on your network and pass it at start-up:
 
-- Android emulator: `http://10.0.2.2:8080/api/v1`
-- iOS simulator: `http://localhost:8080/api/v1`
-- Physical device: `http://YOUR_LOCAL_IP:8080/api/v1`
+```bash
+flutter run --dart-define=API_BASE_URL=http://192.168.1.5:8080/api/v1
+```
 
-## Screens
+- The phone and the computer must be on the same Wi-Fi, and the computer's firewall must allow the
+  port (8080 for `go run`, 8180 for the Docker stack).
+- With the Docker stack from the repository root, use port **8180**:
+  `--dart-define=API_BASE_URL=http://192.168.1.5:8180/api/v1`.
+- Plain `http://` only works in **debug** builds: cleartext traffic is allowed in
+  `android/app/src/debug/AndroidManifest.xml` and nowhere else. A release build needs an `https://`
+  address.
 
-- Splash — auth check on launch
-- Login — JWT authentication
-- Dashboard — empire stats overview
-- Cook Lab — batch synthesis controls
-- DEA Status — live threat monitoring
-- Legal — Saul Goodman AI consultation
+The API accepts requests without an `Origin` header, which is what a native app sends, so no CORS
+setting is needed for the phone.
 
-## Dependencies
+## Check it
 
-- `provider` — state management
-- `http` — API calls
-- `shared_preferences` — token storage
+```bash
+flutter analyze    # must say: No issues found!  (info-level findings fail it too)
+flutter test       # 217 tests
+```
+
+## How it is built
+
+```
+lib/
+  main.dart                  app root: the shared ApiService, AuthProvider and, per session, the
+                             game providers
+  models/game.dart           typed models (Empire, FrontBusiness, Rules, DeaThreat, LegalCase,
+                             Transaction, LaunderResult, ...) and the parsing helpers
+  services/                  ApiService (typed errors, Bearer token) and the token stores
+  providers/                 AuthProvider and GameProvider, LedgerProvider, DeaProvider,
+                             LegalProvider (all built on SafeNotifier)
+  screens/                   auth_gate, splash, login, register, dashboard, empire, fronts,
+                             launder, dea, legal
+  widgets/                   Panel, ErrorBanner, RiskBadge, SuspicionBar, ThreatChart, StatCard
+  utils/                     format, validation (mirrors the server's rules), dea (chart helpers)
+test/                        unit tests for everything above plus widget smoke tests
+```
+
+Things worth knowing before changing code:
+
+- **The server owns the rules.** The numbers for laundering, effort limits and fronts come from
+  `rules` in `GET /game/state`; screens read them from `GameProvider` and never hard-code them.
+- **One session, one set of providers.** The game providers are created above `MaterialApp`, keyed
+  by the sign-in state, so signing out or in rebuilds all of them. No number from one player can
+  show up for the next. Screens that await something must check `mounted` before using
+  `Navigator` or `context` afterwards.
+- **Loads never throw.** A failed refresh keeps the last numbers and sets an error the screen shows
+  with a retry button; actions (cook, launder, ...) throw `ApiException` with a message that is
+  safe to show.
+- **Errors are readable.** `ApiException.message` is the server's own sentence when there is one,
+  never HTML or a stack trace.
+- **Tests and the UI toolkit.** Widget tests use `MockClient` and `MemoryTokenStore`. Never call
+  `pumpAndSettle` while a `CircularProgressIndicator` is on screen; it never settles. Use
+  `pump(Duration)`.
+- `Color.withOpacity` is deprecated here: use `withValues(alpha: ...)`.

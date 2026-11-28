@@ -105,19 +105,6 @@ func Get(userID uint) (*models.Empire, error) {
 	return &emp, nil
 }
 
-// GetOrCreate is kept for the packages that still call it; the name argument is ignored
-// (new empires are named after the player's alias).
-func GetOrCreate(userID uint, _ string) (*models.Empire, error) { return Get(userID) }
-
-// GetEmpireID returns the id of the player's empire, or 0 when it cannot be loaded.
-func GetEmpireID(userID uint) uint {
-	emp, err := Get(userID)
-	if err != nil {
-		return 0
-	}
-	return emp.ID
-}
-
 // ---------------------------------------------------------------------- cooking
 
 type CookResult struct {
