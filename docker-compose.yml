@@ -1,0 +1,96 @@
+# Heisenberg OS - the whole stack: PostgreSQL, the ML service, the Go API and the web client.
+#
+#   docker compose up -d --build --wait     start everything (reads the .env next to this file)
+#   docker compose down                     stop it (add -v to also delete the database)
+#
+# Host ports differ from the usual dev servers on purpose (web 3100, API 8180), so this stack
+# and `npm run dev` / `go run` can run side by side. The database is not published at all.
+name: heisenberg-os-stack
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hos-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (letters and digits only)}"
+      POSTGRES_DB: ${POSTGRES_DB:-heisenberg_os}
+    volumes:
+      - hos-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    networks: [data]
+
+  ml-service:
+    build: ./ml-service
+    image: heisenberg-os/ml-service:local
+    container_name: hos-ml
+    restart: unless-stopped
+    environment:
+      # Empty disables the check (local development only). Must equal the API's ML_API_KEY.
+      ML_API_KEY: ${ML_API_KEY:-}
+    networks: [ml]
+
+  backend:
+    build: ./backend
+    image: heisenberg-os/backend:local
+    container_name: hos-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ml-service:
+        condition: service_healthy
+    environment:
+      # development over plain HTTP. production needs HTTPS and COOKIE_SECURE=true (the API
+      # refuses to start otherwise).
+      APP_ENV: ${APP_ENV:-development}
+      PORT: "8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-heisenberg_os}?sslmode=disable
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env (at least 32 characters - openssl rand -hex 32)}"
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      CORS_ALLOWED_ORIGINS: http://localhost:${HOS_WEB_PORT:-3100}
+      ML_SERVICE_URL: http://ml-service:8000
+      ML_API_KEY: ${ML_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5-5}
+      RATE_LIMIT_AUTH_PER_MIN: ${RATE_LIMIT_AUTH_PER_MIN:-10}
+      RATE_LIMIT_LEGAL_PER_MIN: ${RATE_LIMIT_LEGAL_PER_MIN:-5}
+      RATE_LIMIT_API_PER_MIN: ${RATE_LIMIT_API_PER_MIN:-240}
+    ports:
+      - "${HOS_API_PORT:-8180}:8080"
+    # public: reachable from the host and the internet (Saul); data and ml: private networks.
+    networks: [public, data, ml]
+
+  web:
+    build:
+      context: ./web
+      args:
+        # Baked into the JavaScript at build time: the address the BROWSER uses for the API.
+        NEXT_PUBLIC_API_URL: http://localhost:${HOS_API_PORT:-8180}/api/v1
+    image: heisenberg-os/web:local
+    container_name: hos-web
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${HOS_WEB_PORT:-3100}:3000"
+    networks: [public]
+
+networks:
+  public: {}
+  # internal: containers on these networks cannot reach the internet or the host.
+  data:
+    internal: true
+  ml:
+    internal: true
+
+volumes:
+  hos-pgdata:
+    name: hos-pgdata
