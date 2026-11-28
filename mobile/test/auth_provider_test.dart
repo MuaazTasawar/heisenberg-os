@@ -249,20 +249,39 @@ void main() {
     });
 
     test('the reason goes away once the player signs in again', () async {
-      var signedIn = false;
+      var expired = false;
       final setup = Setup((request) async {
         if (request.url.path.endsWith('/auth/login')) {
-          signedIn = true;
+          expired = false;
           return reply(ok(<String, Object?>{'token': 'jwt-2', 'user': walter}));
         }
-        return signedIn ? reply(ok(null)) : reply(failure('invalid or expired token'), status: 401);
+        if (request.url.path.endsWith('/auth/me')) return reply(ok(walter));
+        return expired ? reply(failure('invalid or expired token'), status: 401) : reply(ok(null));
       }, token: 'old');
+      await setup.auth.restore(); // signed in with the saved token...
+      expired = true; // ...which then expires
       await expectLater(setup.api.get('/game/state'), throwsA(apiError(ApiErrorKind.unauthorized)));
       expect(setup.auth.notice, isNotNull);
 
       await setup.auth.login(email: 'walt@example.com', password: 'x');
       expect(setup.auth.notice, isNull);
       expect(setup.auth.isAuthenticated, isTrue);
+    });
+
+    test('a late 401 after the player signed out on purpose is not a lost session', () async {
+      final setup = Setup((request) async {
+        if (request.url.path.endsWith('/auth/login')) return reply(ok(<String, Object?>{'token': 'jwt-1', 'user': walter}));
+        if (request.url.path.endsWith('/auth/logout')) return reply(ok(null));
+        return reply(failure('authentication required'), status: 401);
+      });
+      await setup.auth.login(email: 'walt@example.com', password: 'x');
+      await setup.auth.logout();
+
+      // a request that was already on its way when the player signed out
+      await expectLater(setup.api.get('/game/state'), throwsA(apiError(ApiErrorKind.unauthorized)));
+
+      expect(setup.auth.status, AuthStatus.anonymous);
+      expect(setup.auth.notice, isNull);
     });
 
     test('a failed sign-in is not a lost session', () async {

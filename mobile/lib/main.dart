@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'providers/auth_provider.dart';
-import 'providers/empire_provider.dart';
+import 'providers/dea_provider.dart';
+import 'providers/game_provider.dart';
+import 'providers/ledger_provider.dart';
+import 'providers/legal_provider.dart';
 import 'screens/auth_gate.dart';
 import 'services/api_service.dart';
 import 'services/prefs_token_store.dart';
@@ -24,14 +27,49 @@ class HeisenbergApp extends StatelessWidget {
       providers: [
         Provider<ApiService>.value(value: api),
         ChangeNotifierProvider<AuthProvider>(create: (_) => AuthProvider(api)),
-        ChangeNotifierProvider<EmpireProvider>(create: (_) => EmpireProvider(api)),
       ],
-      child: MaterialApp(
-        title: 'Heisenberg OS',
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(),
-        home: const AuthGate(),
+      child: const _SessionScope(
+        child: _GameApp(),
       ),
+    );
+  }
+}
+
+/// Holds the providers for the game itself. They are created again whenever the player signs in
+/// or out, so one player's numbers and open screens never show up for the next player. They live
+/// above [MaterialApp] because screens pushed on the navigator are not under its `home`.
+class _SessionScope extends StatelessWidget {
+  const _SessionScope({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = context.select<AuthProvider, AuthStatus>((auth) => auth.status);
+    final api = context.read<ApiService>();
+    return MultiProvider(
+      key: ValueKey<AuthStatus>(status),
+      providers: [
+        ChangeNotifierProvider<GameProvider>(create: (_) => GameProvider(api)),
+        ChangeNotifierProvider<LedgerProvider>(create: (_) => LedgerProvider(api)),
+        ChangeNotifierProvider<DeaProvider>(create: (_) => DeaProvider(api)),
+        ChangeNotifierProvider<LegalProvider>(create: (_) => LegalProvider(api)),
+      ],
+      child: child,
+    );
+  }
+}
+
+class _GameApp extends StatelessWidget {
+  const _GameApp();
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Heisenberg OS',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      home: const AuthGate(),
     );
   }
 }

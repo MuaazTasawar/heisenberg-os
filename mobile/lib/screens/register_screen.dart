@@ -54,6 +54,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() => _busy = true);
     try {
       await auth.register(username: _username.text, email: _email.text, password: _password.text, alias: _alias.text);
+      // Signing in rebuilds the whole app below the sign-in state, which may already have removed
+      // this screen along with its navigator. Only close it if it is still there.
+      if (!mounted) return;
       // The app now shows the signed-in screens underneath: close this screen and the sign-in screen.
       navigator.popUntil((route) => route.isFirst);
     } on ApiException catch (error) {

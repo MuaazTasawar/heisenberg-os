@@ -122,6 +122,9 @@ class AuthProvider extends ChangeNotifier {
   }
 
   void _sessionLost() {
+    // A late 401 for a request that was already on its way when the player signed out is not
+    // a lost session.
+    if (_status != AuthStatus.authenticated) return;
     _notice = 'Your session ended. Please sign in again.';
     _status = AuthStatus.anonymous;
     _user = null;

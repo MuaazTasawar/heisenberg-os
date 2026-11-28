@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:math' as math;
+
+import 'format.dart';
 
 // The same rules as the backend and the web app. The server stays the authority: these checks
 // only save a round trip and point at the field that needs attention.
@@ -88,4 +91,100 @@ Map<String, String> toRegisterBody({
     'password': password,
     if (trimmedAlias.isNotEmpty) 'alias': trimmedAlias,
   };
+}
+
+// ------------------------------------------------------------------------------ the game's own forms
+
+const int frontNameMin = 2;
+const int frontNameMax = 40;
+const int chargeMax = 200;
+const int consultTextMax = 2000;
+
+final RegExp _forbiddenInName = RegExp(r'[\u0000-\u001f\u007f<>]');
+final RegExp _amount = RegExp(r'^\d+(\.\d{1,2})?$');
+
+/// Trims and collapses runs of white space, as the server does with a front's name.
+String normalizeName(String name) => name.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).join(' ');
+
+/// Keeps an effort inside the range the server allows, to two decimals.
+double clampEffort(double value, {required double min, required double max}) {
+  if (!value.isFinite) return min;
+  return (math.min(math.max(value, min), max) * 100).round() / 100;
+}
+
+enum FrontField { name, type }
+
+Map<FrontField, String> validateFront({required String name, required String type, required List<String> validTypes}) {
+  final errors = <FrontField, String>{};
+  final clean = normalizeName(name);
+  final length = runeCount(clean);
+  if (clean.isEmpty) {
+    errors[FrontField.name] = 'Give the front a name.';
+  } else if (length < frontNameMin || length > frontNameMax) {
+    errors[FrontField.name] = 'The name must be $frontNameMin-$frontNameMax characters.';
+  } else if (_forbiddenInName.hasMatch(clean)) {
+    errors[FrontField.name] = 'The name cannot contain < or > or control characters.';
+  }
+  if (type.isEmpty) {
+    errors[FrontField.type] = 'Pick a type of business.';
+  } else if (!validTypes.contains(type)) {
+    errors[FrontField.type] = 'Pick one of the listed types.';
+  }
+  return errors;
+}
+
+/// Reads "$1,234.50" or "1234" as a number of dollars; anything else (including 3 decimals) is null.
+double? parseAmount(String text) {
+  var cleaned = text.trim();
+  if (cleaned.startsWith('\$')) cleaned = cleaned.substring(1);
+  cleaned = cleaned.replaceAll(',', '').trim();
+  if (!_amount.hasMatch(cleaned)) return null;
+  final value = double.tryParse(cleaned);
+  return value != null && value.isFinite ? value : null;
+}
+
+enum LaunderField { amount, front }
+
+Map<LaunderField, String> validateLaunder({
+  required String amount,
+  required int? frontId,
+  required double min,
+  required double dirty,
+  required List<int> openFrontIds,
+}) {
+  final errors = <LaunderField, String>{};
+  final value = parseAmount(amount);
+  if (value == null) {
+    errors[LaunderField.amount] = 'Enter an amount in dollars, for example 5000.';
+  } else if (value < min) {
+    errors[LaunderField.amount] = 'The minimum transfer is ${formatMoney(min)}.';
+  } else if (value > dirty) {
+    errors[LaunderField.amount] = 'You only have ${formatMoney(dirty)} in dirty money.';
+  }
+
+  if (frontId == null) {
+    errors[LaunderField.front] = 'Choose which front business to use.';
+  } else if (!openFrontIds.contains(frontId)) {
+    errors[LaunderField.front] = 'Choose one of your open front businesses.';
+  }
+  return errors;
+}
+
+enum ConsultField { charge, evidence, context }
+
+Map<ConsultField, String> validateConsult({required String charge, required String evidence, required String context}) {
+  final errors = <ConsultField, String>{};
+  final trimmedCharge = charge.trim();
+  if (trimmedCharge.isEmpty) {
+    errors[ConsultField.charge] = 'Describe the charge.';
+  } else if (runeCount(trimmedCharge) > chargeMax) {
+    errors[ConsultField.charge] = 'The charge must be at most $chargeMax characters.';
+  }
+  if (runeCount(evidence.trim()) > consultTextMax) {
+    errors[ConsultField.evidence] = 'The evidence must be at most $consultTextMax characters.';
+  }
+  if (runeCount(context.trim()) > consultTextMax) {
+    errors[ConsultField.context] = 'Your situation must be at most $consultTextMax characters.';
+  }
+  return errors;
 }

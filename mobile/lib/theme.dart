@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'models/game.dart';
+
 /// The colours of the game, in one place.
 class AppColors {
   const AppColors._();
@@ -29,4 +31,18 @@ ThemeData buildTheme() {
     colorScheme: const ColorScheme.dark(primary: AppColors.gold, secondary: AppColors.gold),
     textTheme: const TextTheme(bodyMedium: TextStyle(color: Colors.white)),
   );
+}
+
+/// The colour that goes with a risk level: green, gold, orange, red.
+Color riskColor(RiskLevel level) {
+  switch (level) {
+    case RiskLevel.low:
+      return const Color(0xFF27AE60);
+    case RiskLevel.medium:
+      return AppColors.gold;
+    case RiskLevel.high:
+      return const Color(0xFFE67E22);
+    case RiskLevel.critical:
+      return AppColors.danger;
+  }
 }
