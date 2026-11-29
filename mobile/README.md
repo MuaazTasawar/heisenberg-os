@@ -6,7 +6,11 @@ and the sign-in token is kept with `shared_preferences`.
 
 ## Requirements
 
-- Flutter (stable channel) with Dart 3.10.7 or newer (`sdk: ^3.10.7` in `pubspec.yaml`)
+- Flutter 3.38 (it ships Dart 3.10; `sdk: ^3.10.7` in `pubspec.yaml`). The app is developed, tested
+  and checked in CI with this version.
+  Flutter 3.47 and newer deprecate `package:flutter/material.dart` in favour of
+  `package:material_ui/material_ui.dart`, and `flutter analyze` reports it on every screen. Moving
+  to them means changing those imports and adding that package, so do it as a step of its own.
 - Android Studio and an emulator, or a phone with USB debugging
 - The API running (see the root `README.md`)
 

@@ -87,8 +87,12 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
+      # Pinned to the version the app is developed and checked with. Flutter 3.47 and newer
+      # deprecate package:flutter/material.dart in favour of package:material_ui, and
+      # `flutter analyze` fails on that. Move to it together with that migration, not by accident.
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: 3.38.3
           channel: stable
           cache: true
       - run: flutter pub get
