@@ -1,6 +1,8 @@
+<div align="center">
+
 # Heisenberg OS
 
-> *"Say my name."*
+### *"Say my name."*
 
 [![CI](https://github.com/MuaazTasawar/heisenberg-os/actions/workflows/ci.yml/badge.svg)](https://github.com/MuaazTasawar/heisenberg-os/actions/workflows/ci.yml)
 
@@ -12,6 +14,8 @@
 ![Claude](https://img.shields.io/badge/AI-Anthropic%20Claude-D97757)
 ![Auth](https://img.shields.io/badge/Auth-JWT%20HS256%20%2B%20bcrypt-C8A84B)
 ![Purpose](https://img.shields.io/badge/purpose-educational%20%2F%20portfolio-8A6F2E)
+
+</div>
 
 A full-stack crime-empire simulation inspired by *Breaking Bad* and *Better Call Saul*. You cook,
 you launder, you try to stay one step ahead of Hank Schrader, and when it goes wrong you call
@@ -1350,4 +1354,8 @@ how others may use the code.
 
 ---
 
+<div align="center">
+
 *"I am not in danger, Skyler. I am the danger."*
+
+</div>
