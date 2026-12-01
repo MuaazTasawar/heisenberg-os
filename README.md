@@ -4,6 +4,15 @@
 
 [![CI](https://github.com/MuaazTasawar/heisenberg-os/actions/workflows/ci.yml/badge.svg)](https://github.com/MuaazTasawar/heisenberg-os/actions/workflows/ci.yml)
 
+![Go](https://img.shields.io/badge/Go-Gin%20%2B%20GORM-00ADD8?logo=go&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-scikit--learn%20%2B%20scipy-009688?logo=fastapi&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16%20%2F%20React%2019-000000?logo=nextdotjs&logoColor=white)
+![Flutter](https://img.shields.io/badge/Flutter-3.47%20%2B%20Provider-02569B?logo=flutter&logoColor=white)
+![Claude](https://img.shields.io/badge/AI-Anthropic%20Claude-D97757)
+![Auth](https://img.shields.io/badge/Auth-JWT%20HS256%20%2B%20bcrypt-C8A84B)
+![Purpose](https://img.shields.io/badge/purpose-educational%20%2F%20portfolio-8A6F2E)
+
 A full-stack crime-empire simulation inspired by *Breaking Bad* and *Better Call Saul*. You cook,
 you launder, you try to stay one step ahead of Hank Schrader, and when it goes wrong you call
 Saul. It is built as a monorepo of **five cooperating parts**:
@@ -92,6 +101,18 @@ flowchart LR
 There is no win screen: it is a sandbox where every choice has a price. Cooking harder earns more
 but heats you up; laundering big amounts is fast but flags transfers as evidence; and the DEA
 file only ever grows when you are careless.
+
+### Where the ideas come from
+
+Every mechanic is a nod to the shows and is backed by a real piece of engineering.
+
+| Game mechanic | Show reference | What powers it |
+| --- | --- | --- |
+| Cook lab | Walt and Jesse's superlab | effort curve and heat in the Go API; yield optimiser in the ML service (SciPy) |
+| Money laundering | Los Pollos Hermanos, the car wash | 75 percent conversion, ledger and flagging in Go; anomaly detector in the ML service (Isolation Forest) |
+| DEA threat | Hank Schrader's investigation | weighted logistic threat score; evidence graph (NetworkX) |
+| Legal consultation | Saul Goodman | the Anthropic Claude API, prompted to answer in character |
+| Empire state | The whole operation | PostgreSQL through GORM; one empire per player, created on first use |
 
 ### The five systems
 
@@ -1312,8 +1333,20 @@ Ideas that fit the current design, roughly in order of value:
 - Keep the rules on the server, keep error messages readable, and add a test for every bug fixed.
 - A breaking API change needs an entry in [`CHANGELOG.md`](CHANGELOG.md).
 
-**License:** no license has been chosen yet, so by default all rights are reserved. Add a
-`LICENSE` file to say how others may use the code.
+### Disclaimer
+
+This project is for **educational and portfolio purposes only**. No real criminal activity is
+endorsed, facilitated, or simulated in a harmful way. All game mechanics are fictional
+abstractions of real-world systems, and all numbers, formulas and "detection" models are toy
+implementations: they are **not** real financial-crime or law-enforcement tooling.
+
+*Breaking Bad* and *Better Call Saul* are properties of their respective owners; this project is
+an unaffiliated fan-inspired homage.
+
+### License
+
+No license has been chosen yet, so by default all rights are reserved. Add a `LICENSE` file to say
+how others may use the code.
 
 ---
 
