@@ -1,1535 +1,1353 @@
-<div align="center">
+# Heisenberg OS
 
-# ⚗️ HEISENBERG OS
+> *"Say my name."*
 
-### *"Say my name."*
-
-**A full-stack criminal-empire management simulation inspired by *Breaking Bad* and *Better Call Saul*.**
-Go REST backend · FastAPI machine-learning microservice · Next.js web app · Flutter mobile app
+[![CI](https://github.com/MuaazTasawar/heisenberg-os/actions/workflows/ci.yml/badge.svg)](https://github.com/MuaazTasawar/heisenberg-os/actions/workflows/ci.yml)
 
 ![Go](https://img.shields.io/badge/Go-Gin%20%2B%20GORM-00ADD8?logo=go&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-scikit--learn%20%2B%20scipy-009688?logo=fastapi&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16%20%2F%20React%2019-000000?logo=nextdotjs&logoColor=white)
-![Flutter](https://img.shields.io/badge/Flutter-Provider-02569B?logo=flutter&logoColor=white)
+![Flutter](https://img.shields.io/badge/Flutter-3.47%20%2B%20Provider-02569B?logo=flutter&logoColor=white)
 ![Claude](https://img.shields.io/badge/AI-Anthropic%20Claude-D97757)
 ![Auth](https://img.shields.io/badge/Auth-JWT%20HS256%20%2B%20bcrypt-C8A84B)
 ![Purpose](https://img.shields.io/badge/purpose-educational%20%2F%20portfolio-8A6F2E)
 
-</div>
+A full-stack crime-empire simulation inspired by *Breaking Bad* and *Better Call Saul*. You cook,
+you launder, you try to stay one step ahead of Hank Schrader, and when it goes wrong you call
+Saul. It is built as a monorepo of **five cooperating parts**:
+
+| Part | Technology | Folder |
+| --- | --- | --- |
+| REST API and game engine | Go 1.26, Gin, GORM | [`backend/`](backend) |
+| Machine-learning service | Python 3.12, FastAPI, scikit-learn, SciPy, NetworkX | [`ml-service/`](ml-service) |
+| Web client | Next.js 16, React 19, TypeScript, Tailwind 4 | [`web/`](web) |
+| Mobile client | Flutter 3.47, Dart 3.13, Provider | [`mobile/`](mobile) |
+| Database | PostgreSQL 16 | (container) |
+
+The whole stack starts with one command (`docker compose up -d --build --wait`), and a single
+script (`scripts/verify-all.ps1`) runs every test suite of every part.
 
 ---
 
-## Table of Contents
+## Table of contents
 
-1. [Overview](#1-overview)
-2. [Feature Highlights](#2-feature-highlights)
-3. [System Architecture](#3-system-architecture)
-4. [Request Lifecycles (Sequence Diagrams)](#4-request-lifecycles-sequence-diagrams)
-5. [Game Mechanics & Formulas](#5-game-mechanics--formulas)
-6. [Data Model](#6-data-model)
-7. [Tech Stack](#7-tech-stack)
-8. [Project Structure](#8-project-structure)
-9. [Getting Started](#9-getting-started)
-10. [Service Deep Dives](#10-service-deep-dives)
-    - [10.1 Backend — Go](#101-backend--go)
-    - [10.2 ML Service — FastAPI](#102-ml-service--fastapi)
-    - [10.3 Web — Next.js](#103-web--nextjs)
-    - [10.4 Mobile — Flutter](#104-mobile--flutter)
-11. [API Reference](#11-api-reference)
-12. [Environment Variables](#12-environment-variables)
-13. [Security Notes](#13-security-notes)
-14. [Implementation Status & Known Limitations](#14-implementation-status--known-limitations)
-15. [Docker (Suggested Setup)](#15-docker-suggested-setup)
-16. [Troubleshooting](#16-troubleshooting)
-17. [Testing & Code Quality](#17-testing--code-quality)
-18. [Git Workflow](#18-git-workflow)
-19. [Roadmap](#19-roadmap)
-20. [License & Disclaimer](#20-license--disclaimer)
+1. [Highlights](#highlights)
+2. [The game](#the-game)
+3. [Architecture](#architecture)
+4. [Technology stack](#technology-stack)
+5. [Repository layout](#repository-layout)
+6. [Getting started](#getting-started)
+7. [Configuration reference](#configuration-reference)
+8. [API reference](#api-reference)
+9. [ML service reference](#ml-service-reference)
+10. [The web client](#the-web-client)
+11. [The mobile client](#the-mobile-client)
+12. [Security model](#security-model)
+13. [Testing and quality](#testing-and-quality)
+14. [Continuous integration](#continuous-integration)
+15. [Deployment notes](#deployment-notes)
+16. [Troubleshooting](#troubleshooting)
+17. [Design decisions and known limits](#design-decisions-and-known-limits)
+18. [Project history](#project-history)
+19. [Roadmap](#roadmap)
+20. [Contributing and license](#contributing-and-license)
 
 ---
 
-## 1. Overview
+## Highlights
 
-**Heisenberg OS** is a multi-platform simulation game in which you run a fictional criminal empire. Every mechanic is a wink at the shows that inspired it, and every mechanic is backed by a real piece of engineering: a REST API, a relational data model, machine-learning models, an LLM integration, and two native-feeling clients.
-
-| Game mechanic | Show reference | What powers it |
-|---|---|---|
-| **Cook Lab** | Walt & Jesse's superlab | Go service: effort → yield, dirty money, heat. FastAPI yield optimizer (scipy) |
-| **Money Laundering** | Los Pollos Hermanos, the car wash | Go service: 75 % conversion, transaction ledger, flagging. FastAPI anomaly detector (IsolationForest) |
-| **DEA Threat System** | Hank Schrader's investigation | Go service: weighted threat score. FastAPI classifier (GradientBoosting) + evidence graph (networkx) |
-| **Legal Consultation** | Saul Goodman | Anthropic Claude API, prompted to answer in character |
-| **Empire State** | The whole operation | PostgreSQL via GORM; one empire per user, lazily created |
-
-The project is a **monorepo** with four independently runnable applications that share one HTTP/JSON contract:
-
-```
-heisenberg-os/
-├── backend/      Go 1.26 · Gin · GORM · PostgreSQL       → :8080
-├── ml-service/   Python 3.11+ · FastAPI · scikit-learn   → :8000
-├── web/          Next.js 16 · React 19 · TypeScript      → :3000
-└── mobile/       Flutter · Provider                      → Android / iOS / desktop
-```
-
-> **Scope note.** Heisenberg OS is a portfolio/learning project. It demonstrates stateful game logic, JWT auth, ML-backed mechanics, LLM integration, and cross-platform client development. See [§14](#14-implementation-status--known-limitations) for an honest account of what is fully wired and what is still scaffolding.
-
----
-
-## 2. Feature Highlights
-
-- 🔐 **Authentication** — registration with bcrypt-hashed passwords, login returning a 72-hour HS256 JWT, Gin middleware that guards every game route.
-- ⚗️ **Cook Lab** — choose an effort level (1–10); the backend converts it into yield (kg), dirty money, and DEA heat.
-- 💵 **Laundering** — push dirty money through a front business at a 75 % rate; large transfers (> $50,000) are **flagged** and feed the DEA threat score.
-- 🚔 **DEA Threat Agent** — a lead agent (*Hank Schrader*) whose threat score is recomputed from your heat, flagged transactions, and total yield.
-- ⚖️ **Call Saul** — describe a charge, the evidence, and your situation; Claude replies as Saul Goodman in under 200 words.
-- 🤖 **Standalone ML microservice** — three models (threat classification, yield optimization, laundering anomaly detection) behind a Swagger-documented API.
-- 🖥️ **Cinematic "dark ops" web UI** — gold-on-black command-center aesthetic with Bebas Neue / Share Tech Mono typography.
-- 📱 **Flutter client** — splash → login → dashboard → Cook Lab / DEA / Saul, with Provider state management and token persistence.
-- 🧱 **Clean Go layout** — `handler.go` (HTTP) / `service.go` (logic) per domain, shared response envelope, GORM auto-migration.
+- **The server owns the rules.** Every number that matters (effort limits, laundering rate, fee,
+  front limits, costs) lives in the Go API and is sent to the clients in `rules` with the game
+  state. The web and mobile clients never hard-code a game rule.
+- **Machine learning that is allowed to fail.** Threat scoring, yield advice, laundering analysis
+  and the evidence graph run in a separate Python service. When it is off, slow, wrong or
+  returns nonsense, the API silently falls back to built-in rules and every answer says which one
+  produced it (`source`). A circuit breaker stops the API from waiting on a dead service.
+- **Safe by default.** Secrets have no defaults and weak ones are rejected at start-up; sign-in uses
+  an httpOnly cookie (web) or a Bearer token (mobile); passwords are hashed with bcrypt; logins do
+  not reveal whether an account exists; every route is rate limited; requests are size limited;
+  foreign browser origins are refused; the database and the ML service sit on internal Docker
+  networks that cannot reach the internet.
+- **Consistent under concurrency.** Anything that moves money runs in a database transaction with
+  the player's empire row locked, so two simultaneous requests can never overdraw an account or
+  lose an update (there are tests that fire them at the same time).
+- **Tested end to end.** Go integration tests run against a real PostgreSQL schema; the ML service
+  has 117 tests; the web client has 315; the mobile client has 217; and a smoke test plays a short
+  game against the running Docker stack. All of it runs in CI on every push.
+- **Readable errors.** Every failure is a short sentence the player can act on, never a stack
+  trace, never a provider's raw message.
 
 ---
 
-## 3. System Architecture
+## The game
 
-### 3.1 High-level diagram
-
-```mermaid
-flowchart TB
-    subgraph CLIENTS["CLIENT LAYER"]
-        direction LR
-        WEB["Next.js 16 web app<br/>localhost:3000<br/>Axios + localStorage JWT"]
-        MOB["Flutter mobile app<br/>Android / iOS<br/>http + SharedPreferences JWT"]
-    end
-
-    subgraph GO["GO BACKEND  -  Gin  -  :8080"]
-        direction TB
-        CORS["CORS middleware<br/>origin: localhost:3000"]
-        subgraph PUB["Public routes  /api/v1"]
-            AUTH["auth<br/>register / login"]
-        end
-        subgraph PROT["Protected routes  (JWTAuth middleware)"]
-            GAME["game<br/>aggregated state"]
-            EMP["empire<br/>cook / fronts"]
-            LAUN["laundering<br/>launder / ledger"]
-            DEA["dea<br/>threat score"]
-            LEGAL["legal<br/>Saul consult"]
-        end
-        ORM["GORM + AutoMigrate"]
-    end
-
-    subgraph ML["FASTAPI ML SERVICE  -  :8000"]
-        direction TB
-        TH["/ml/threat/analyze<br/>GradientBoostingClassifier<br/>+ networkx evidence graph"]
-        YO["/ml/yield/optimize<br/>scipy.optimize.minimize"]
-        LD["/ml/laundering/analyze<br/>IsolationForest"]
-    end
-
-    PG[("PostgreSQL 15<br/>:5432<br/>heisenberg_os")]
-    CLAUDE["Anthropic Messages API<br/>api.anthropic.com"]
-
-    WEB -->|"HTTPS/JSON + Bearer JWT"| CORS
-    MOB -->|"HTTP/JSON + Bearer JWT"| CORS
-    CORS --> AUTH
-    CORS --> GAME
-    CORS --> EMP
-    CORS --> LAUN
-    CORS --> DEA
-    CORS --> LEGAL
-    AUTH --> ORM
-    GAME --> ORM
-    EMP --> ORM
-    LAUN --> ORM
-    DEA --> ORM
-    ORM --> PG
-    LEGAL -->|"x-api-key"| CLAUDE
-    GO -.->|"planned integration<br/>(not yet called)"| ML
-
-```
-
-> The **dashed arrow** from the Go backend to the ML service is deliberate: today the ML service is a **standalone, independently callable** service. The Go backend computes its own heuristic threat score and does not yet call `/ml/*`. Wiring them together is the first item of [Roadmap Phase 3](#19-roadmap).
-
-### 3.2 ASCII fallback (for renderers without Mermaid)
-
-```
-┌────────────────────────────────────────────────────────────────────┐
-│                           CLIENT LAYER                             │
-│                                                                    │
-│     Next.js (Web) :3000                 Flutter (Mobile)           │
-│     Axios + JWT in localStorage         http + JWT in SharedPrefs  │
-└──────────────────────┬─────────────────────────┬───────────────────┘
-                       │  JSON over HTTP  +  Authorization: Bearer
-                       ▼                         ▼
-┌────────────────────────────────────────────────────────────────────┐
-│                     GO BACKEND  (Gin)  :8080                       │
-│                                                                    │
-│   CORS ─► /api/v1/auth/*            (public)                       │
-│        └► JWTAuth ─► game · empire · dea · laundering · legal      │
-│                                                                    │
-│   GORM (AutoMigrate) ───────────────► PostgreSQL 15  :5432         │
-│   legal ─────────────────────────────► Anthropic Messages API      │
-└──────────────────────────┬─────────────────────────────────────────┘
-                           ┊  (planned — not yet wired)
-                           ▼
-┌────────────────────────────────────────────────────────────────────┐
-│                  FASTAPI ML SERVICE  :8000                         │
-│                                                                    │
-│  /ml/threat/analyze     GradientBoostingClassifier + networkx      │
-│  /ml/yield/optimize     scipy.optimize.minimize                    │
-│  /ml/laundering/analyze IsolationForest                            │
-│  /health · /docs (Swagger UI)                                      │
-└────────────────────────────────────────────────────────────────────┘
-```
-
-### 3.3 Ports & network map
-
-| Component | Default address | Notes |
-|---|---|---|
-| Go backend | `http://localhost:8080` | Base path `/api/v1`. Override with `PORT`. |
-| ML service | `http://localhost:8000` | Swagger UI at `/docs`, health at `/health`. CORS is `*`. |
-| Web app | `http://localhost:3000` | The **only** origin allowed by the backend's CORS policy. |
-| PostgreSQL | `localhost:5432` | DB `heisenberg_os`. |
-| Android emulator → host | `http://10.0.2.2:8080/api/v1` | `10.0.2.2` is the emulator's alias for the host machine. |
-| iOS simulator → host | `http://localhost:8080/api/v1` | |
-| Anthropic API | `https://api.anthropic.com/v1/messages` | Called server-side only; the key never reaches a client. |
-
-### 3.4 Backend layering
-
-Each domain package follows the same two-file pattern, keeping HTTP concerns out of business logic:
+### The loop
 
 ```mermaid
 flowchart LR
-    subgraph cmd["cmd/server"]
-        MAIN["main.go<br/>wiring, CORS, route groups"]
-    end
-    subgraph internal["internal/"]
-        H["handler.go<br/>bind JSON, call service,<br/>write response"]
-        S["service.go<br/>game rules, DB access"]
-        MW["middleware/auth.go<br/>JWT parse + user_id"]
-        MD["models/<br/>GORM structs"]
-        DB["db/db.go<br/>connect + AutoMigrate"]
-    end
-    subgraph pkg["pkg/"]
-        R["response/<br/>APIResponse envelope"]
-    end
-
-    MAIN --> MW
-    MAIN --> H
-    H --> S
-    H --> R
-    S --> DB
-    S --> MD
-    DB --> MD
+    Cook["Cook a batch<br/>effort 1 to 10"] -->|"dirty money<br/>and heat"| Dirty[("Dirty money")]
+    Dirty --> Launder["Launder through a front<br/>75 percent comes out clean"]
+    Launder -->|"clean money"| Clean[("Clean money")]
+    Clean -->|"25,000 x next number"| Terr["Claim a territory<br/>5 percent more yield each"]
+    Terr --> Cook
+    Cook -->|"heat"| Threat{{"DEA threat score"}}
+    Launder -->|"heat, flagged transfers"| Threat
+    Terr -->|"heat"| Threat
+    Launder -->|"front suspicion reaches 100"| Raid["Front raided<br/>and closed for good"]
+    Threat -->|"high or critical"| Saul["Consult Saul Goodman"]
 ```
 
-Domain packages: `auth`, `empire`, `game`, `laundering`, `dea`, `legal`.
-Cross-package dependency to know about: `laundering` and `dea` import `empire` for `GetEmpireID(userID)`.
+There is no win screen: it is a sandbox where every choice has a price. Cooking harder earns more
+but heats you up; laundering big amounts is fast but flags transfers as evidence; and the DEA
+file only ever grows when you are careless.
+
+### Where the ideas come from
+
+Every mechanic is a nod to the shows and is backed by a real piece of engineering.
+
+| Game mechanic | Show reference | What powers it |
+| --- | --- | --- |
+| Cook lab | Walt and Jesse's superlab | effort curve and heat in the Go API; yield optimiser in the ML service (SciPy) |
+| Money laundering | Los Pollos Hermanos, the car wash | 75 percent conversion, ledger and flagging in Go; anomaly detector in the ML service (Isolation Forest) |
+| DEA threat | Hank Schrader's investigation | weighted logistic threat score; evidence graph (NetworkX) |
+| Legal consultation | Saul Goodman | the Anthropic Claude API, prompted to answer in character |
+| Empire state | The whole operation | PostgreSQL through GORM; one empire per player, created on first use |
+
+### The five systems
+
+**Cook lab.** Each cook takes an *effort* from 1 to 10 (decimals allowed). More effort is not
+always better: rushing wastes product, so the best yield is at an effort of about **8.33**. A
+cook produces kilograms, worth $1,500 each in dirty money, adds heat, and nudges the purity of
+your product. Careful cooking (effort up to 7) improves purity; rushing lowers it.
+
+**Territories.** Clean money buys territories (up to 10). Each one adds 5 percent to your lab
+capacity, but costs more than the last ($25,000, then $50,000, then $75,000 and so on) and adds
+5 heat.
+
+**Front businesses.** Dirty money can only be laundered through a front: a bar, laundromat,
+restaurant, auto shop, car wash or nail salon. You can run up to five at a time. Each type has a
+*suspicion factor* (a bar is the safest at 0.8, a nail salon the riskiest at 1.3). Every transfer
+raises the front's suspicion; at 100 the DEA raids it, it is closed for good and your heat jumps.
+
+**Money laundering.** A transfer turns dirty money into clean money at a 75 percent rate (the
+other 25 percent is the fee). Each transfer is analysed, by the ML service when it is available
+and by the same rules built into the API otherwise, for patterns the DEA would notice: a very
+large single transfer, identical amounts (structuring), transfers in rapid succession, a volume
+that does not fit the type of business, or one that is a big share of the front's declared
+revenue. Suspicious transfers are *flagged* and become evidence against you.
+
+**The DEA and Saul.** Hank Schrader builds a case from five signals: your heat, your flagged
+transfers, the size of your last batch, your territories and how long you have been operating.
+The result is a threat score from 0 to 100 in four bands, kept as a history so you can watch it
+move. When the score is high you can *consult Saul Goodman*: a Claude-powered character who gives
+legal advice and a defence strategy, and every consultation is saved as a case file.
+
+### Rules at a glance
+
+| Rule | Value |
+| --- | --- |
+| Effort range | 1 to 10 (decimals allowed) |
+| Best effort for yield | 8.33 (`10 / (2 x 0.6)`) |
+| Lab capacity | 25 kg per cook at purity 50, before bonuses |
+| Dirty money per kg | $1,500 |
+| Heat added per cook | effort x 2.5 |
+| Heat range and cooling | 0 to 100, cools by 6 points per hour |
+| Purity | starts at 50, kept between 20 and 99.1 |
+| Territory | up to 10; +5 percent yield and +5 heat each; costs $25,000 x (number owned + 1) |
+| Front businesses | up to 5 active; name 2 to 40 characters, no `<`, `>` or control characters |
+| Laundering amount | $100 to $100,000,000 per transfer |
+| Laundering rate | 75 percent clean, 25 percent fee |
+| Heat per transfer | 1 point per $100,000 laundered |
+| Large-transfer flag | any single transfer over $50,000 |
+| Risk flag | analysis risk of 60 or more, or an anomaly |
+| Front suspicion | raid at 100: the front closes for good and heat rises by 10 |
+| DEA history | a new row only on a real change (see below), newest 200 kept |
+
+### Formulas
+
+These are the actual formulas in `backend/internal/empire/rules.go`,
+`backend/internal/laundering/rules.go` and `backend/internal/dea/agent.go`.
+
+```text
+x            = effort / 10
+effortFactor = x * (1 - 0.6 * x)                      (peaks at effort 8.33)
+purityFactor = 1 + (purity - 50) / 200
+capacity     = 25 * (1 + 0.05 * territories)
+yield (kg)   = capacity * purityFactor * effortFactor
+dirty money  = yield * 1500
+heat added   = effort * 2.5
+
+purity change = +0.6                        when effort <= 7
+              = 0.6 - (effort - 7) * 1.4/3  when effort  > 7   (-0.8 at effort 10)
+
+clean money  = amount * 0.75
+heat added   = amount / 100,000
+
+suspicion gain = min(amount / max(front revenue, 20,000) * 10 * typeFactor, 30)
+                 + 0.1 * analysis risk score
+
+pressure     = 0.35 * min(heat / 100, 1)
+             + 0.30 * min(flagged transfers / 20, 1)
+             + 0.15 * min(last batch yield / 1000, 1)
+             + 0.10 * min(territories / 10, 1)
+             + 0.10 * min(days active / 365, 1)
+threat score = 100 / (1 + e^(-8 * (pressure - 0.5)))
+```
+
+A **worked example.** A brand-new player cooks at effort 8: yield 10.4 kg, so $15,600 dirty
+money, heat +20, purity +0.13. The DEA threat is only 3.1 (low). Laundering all $15,600 through a
+fresh restaurant gives $11,700 clean ($3,900 fee), adds 7.8 suspicion to the restaurant and
+0.16 heat. The same player at maximum on every signal (heat 100, 20 flagged transfers, a
+1,000 kg batch, 10 territories, a year of play) scores 98.2, which is as close to certain
+conviction as the model gets.
+
+### Risk bands
+
+The same four bands are used by the API, the ML service and every client.
+
+| Threat score | Level | What Hank thinks |
+| --- | --- | --- |
+| below 25 | `low` | Hank suspects nothing. Stay clean. |
+| 25 to below 50 | `medium` | Hank is sniffing around. Reduce activity. |
+| 50 to below 75 | `high` | A case is being built. Lawyer up. |
+| 75 and above | `critical` | They know. It's over, unless you talk to Saul. |
+
+A new row is added to the threat history only when the picture changed: a different risk level,
+a score move of at least 0.5, new evidence, or five minutes have passed. Without that rule,
+refreshing the dashboard would fill the table with identical rows.
 
 ---
 
-## 4. Request Lifecycles (Sequence Diagrams)
+## Architecture
 
-### 4.1 Register & login
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor P as Player
-    participant C as Client (web or mobile)
-    participant G as Gin handler (auth)
-    participant S as auth.service
-    participant DB as PostgreSQL
-
-    P->>C: Fill registration form
-    C->>G: POST /api/v1/auth/register (username, email, password, alias)
-    G->>G: Validate (email format, password min 6)
-    G->>S: Register(...)
-    S->>S: bcrypt hash (DefaultCost)
-    S->>DB: INSERT user (unique username and email)
-    DB-->>S: user row
-    S-->>G: user (PasswordHash hidden via json:"-")
-    G-->>C: 201 "Say my name"
-
-    P->>C: Enter email and password
-    C->>G: POST /api/v1/auth/login
-    G->>S: Login(email, password)
-    S->>DB: SELECT user WHERE email
-    S->>S: bcrypt compare
-    S->>S: Sign JWT HS256 (user_id, exp = now + 72h)
-    S-->>G: token
-    G-->>C: 200 "I am the one who knocks" + token
-    C->>C: Persist token (localStorage or SharedPreferences)
-```
-
-### 4.2 Authenticated request — cooking a batch
+### System context
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor P as Player
-    participant C as Client
-    participant MW as JWTAuth middleware
-    participant H as empire handler
-    participant S as empire.service
-    participant DB as PostgreSQL
-
-    P->>C: Set effort slider and press INITIATE COOK
-    C->>MW: POST /api/v1/empire/cook with Bearer token and effort
-    MW->>MW: Parse "Bearer" header, verify signature and expiry
-    MW->>MW: c.Set("user_id", claims.user_id)
-    MW->>H: next()
-    H->>S: GetOrCreate(userID) to resolve empire ID
-    S->>DB: SELECT empire WHERE user_id (create with defaults if missing)
-    H->>S: Cook(empireID, effort)
-    S->>DB: SELECT empire
-    S->>S: yield = effort x purity/100 x 5
-    S->>S: dirty += yield x 1500, heat += effort x 2.5 (cap 100)
-    S->>DB: UPDATE empire
-    S-->>H: updated empire
-    H-->>C: 200 "Batch cooked" + empire
-    C->>C: Re-render stats
-```
-
-### 4.3 Laundering and its effect on the DEA
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor P as Player
-    participant C as Client
-    participant L as laundering service
-    participant D as dea service
-    participant DB as PostgreSQL
-
-    P->>C: Enter amount and business ID
-    C->>L: POST /api/v1/launder
-    L->>DB: SELECT empire
-    alt dirty_money below amount
-        L-->>C: 400 "insufficient dirty money"
-    else enough funds
-        L->>L: cleaned = amount x 0.75
-        L->>DB: UPDATE empire (dirty down, clean up, heat += amount/100000)
-        L->>DB: INSERT transaction (type laundered, flagged if amount above 50,000)
-        L-->>C: 200 "Money's clean, Mr. White" + transaction
+flowchart LR
+    subgraph Clients
+        Web["Web client<br/>Next.js 16"]
+        Mobile["Mobile client<br/>Flutter"]
     end
-
-    P->>C: Open DEA status page
-    C->>D: GET /api/v1/dea/threat
-    D->>DB: COUNT flagged transactions
-    D->>D: score = heat x 0.4 + flagged x 3 + yield x 0.1 (cap 100)
-    D->>DB: UPSERT dea_threat (lead agent Hank Schrader)
-    D-->>C: 200 "Stay one step ahead of Hank" + threat
+    API["Go API<br/>Gin and GORM<br/>port 8080"]
+    DB[("PostgreSQL 16")]
+    ML["ML service<br/>FastAPI<br/>port 8000"]
+    Claude["Anthropic API<br/>Saul Goodman"]
+    Web -->|"JSON over HTTPS<br/>httpOnly cookie"| API
+    Mobile -->|"JSON over HTTPS<br/>Bearer token"| API
+    API -->|"GORM, pgx"| DB
+    API -->|"shared API key<br/>1.5 s timeout<br/>circuit breaker"| ML
+    API -->|"25 s timeout<br/>optional"| Claude
 ```
 
-### 4.4 Consulting Saul
+The browser and the phone only ever talk to the Go API. The ML service is never exposed to
+clients, and the API works without it.
+
+### Runtime topology in Docker
+
+`docker-compose.yml` runs four containers on three networks. The two *internal* networks have no
+route to the internet or to the host, so a compromised web container could not reach the
+database or the ML service, and the database cannot call out.
+
+```mermaid
+flowchart TB
+    User["Browser or phone"]
+    subgraph host["Docker host"]
+        subgraph pub["network: public"]
+            web["hos-web<br/>Next.js standalone<br/>3000 inside, 3100 on the host"]
+            api["hos-backend<br/>Go API, non-root<br/>8080 inside, 8180 on the host"]
+        end
+        subgraph dat["network: data - internal"]
+            pg[("hos-postgres<br/>postgres 16 alpine<br/>volume hos-pgdata")]
+        end
+        subgraph mln["network: ml - internal"]
+            ml["hos-ml<br/>FastAPI, non-root<br/>8000, never published"]
+        end
+    end
+    Claude["api.anthropic.com"]
+    User --> web
+    User --> api
+    api --- pg
+    api --- ml
+    api --> Claude
+```
+
+Start-up order is enforced with health checks: PostgreSQL and the ML service must be healthy
+before the API starts, and the API must be healthy before the web client starts.
+
+### Backend packages
+
+```mermaid
+flowchart TB
+    main["cmd/server"] --> server
+    main --> config
+    main --> db
+    server["server<br/>router and middleware wiring"] --> auth
+    server --> game
+    server --> empire
+    server --> dea
+    server --> laundering
+    server --> legal
+    server --> middleware
+    game --> dea
+    game --> empire
+    game --> laundering
+    dea --> empire
+    laundering --> empire
+    legal --> empire
+    dea --> mlclient
+    laundering --> mlclient
+    empire --> mlclient
+    auth --> models
+    empire --> models
+    dea --> models
+    laundering --> models
+    legal --> models
+    db --> models
+    middleware --> auth
+    mlclient --> config
+```
+
+| Package | Responsibility |
+| --- | --- |
+| `cmd/server` | start-up: load and validate config, connect to the database, migrate, serve, shut down gracefully |
+| `internal/config` | reads every environment variable, validates them all and reports all problems at once |
+| `internal/server` | builds the Gin engine: middleware order, route groups, `/healthz` |
+| `internal/auth` | register, login, logout, `me`; bcrypt; JWT issue and verification |
+| `internal/empire` | cook lab, territories, front businesses, advice, and the row-locking helper `WithEmpire` |
+| `internal/laundering` | the launder transaction, the analysis, the ledger |
+| `internal/dea` | threat evaluation, history and evidence |
+| `internal/legal` | Saul: the Claude request, case storage and paging |
+| `internal/game` | the combined game state and the public statistics |
+| `internal/mlclient` | HTTP client for the ML service with timeout, response cap and circuit breaker |
+| `internal/middleware` | JWT auth, rate limiting, body limits, JSON-only, origin check, security headers |
+| `internal/models` | the GORM models |
+| `internal/db` | connection with retries, pool settings, additive migrations |
+| `pkg/response` | the JSON envelope and the translation of validation errors into sentences |
+
+### How a request travels
+
+```mermaid
+flowchart TD
+    In["Incoming request"] --> Rec["Recovery: a panic becomes a 500"]
+    Rec --> Log["Logger<br/>skips /healthz"]
+    Log --> Sec["Security headers"]
+    Sec --> Cors["CORS<br/>exact origins only"]
+    Cors --> Health{"Path is /healthz?"}
+    Health -->|"yes"| HC["Health check: database and ML"]
+    Health -->|"no, /api/v1"| Body["Body limit 1 MiB"]
+    Body --> Json["JSON only: 415 otherwise"]
+    Json --> Origin["Origin check: 403 for a foreign origin"]
+    Origin --> RLApi["Rate limit: 240 per minute per IP"]
+    RLApi --> Pub{"Which route?"}
+    Pub -->|"register, login"| RLAuth["Auth limit: 10 per minute"]
+    Pub -->|"stats"| Stats["Public, cached 30 seconds"]
+    Pub -->|"everything else"| Jwt["JWT: cookie or Bearer header"]
+    Jwt --> Legal{"Saul?"}
+    Legal -->|"yes"| RLLegal["Legal limit: 5 per minute"]
+    Legal -->|"no"| Handler["Handler"]
+    RLLegal --> Handler
+    RLAuth --> Handler
+    Stats --> Handler
+    Handler --> Out["Envelope: success, message, data or error"]
+```
+
+### Signing in
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor P as Player
+    participant B as Browser
+    participant A as Go API
+    participant D as PostgreSQL
+    B->>A: POST /api/v1/auth/login (email, password)
+    A->>D: find the user by email
+    A->>A: bcrypt compare (an unknown email is compared against a dummy hash, same timing)
+    alt wrong email or wrong password
+        A-->>B: 401 "invalid email or password" (the same sentence for both)
+    else correct
+        A-->>B: 200 token, expires_at, user and Set-Cookie heisenberg_token (httpOnly, SameSite Lax)
+    end
+    B->>A: GET /api/v1/game/state (the browser sends the cookie by itself)
+    A->>A: verify HS256 signature, issuer and expiry
+    A-->>B: 200 game state
+```
+
+The mobile app does the same login but keeps the returned `token` and sends it as
+`Authorization: Bearer ...`, because a phone has no cookie jar to rely on.
+
+### Cooking a batch
+
+```mermaid
+sequenceDiagram
     participant C as Client
-    participant H as legal handler
-    participant S as legal.service
-    participant A as Anthropic Messages API
-
-    P->>C: Charge, evidence, situation
-    C->>H: POST /api/v1/legal/consult (JWT required)
-    H->>S: ConsultSaul(charge, evidence, context)
-    S->>S: Build in-character prompt (under 200 words, 3 parts)
-    S->>A: POST /v1/messages (model claude-sonnet-4-20250514, max_tokens 500)
-    A-->>S: content[0].text
-    S-->>H: SaulResponse (advice, risk, defense)
-    H-->>C: 200 "Better call Saul"
-    Note over H,C: On any failure the client receives 500 "Saul is unavailable right now"
+    participant A as Go API
+    participant D as PostgreSQL
+    C->>A: POST /empire/cook {effort}
+    A->>A: validate effort (1 to 10)
+    A->>D: BEGIN, SELECT empire FOR UPDATE
+    A->>A: cool the heat for the time since the last change
+    A->>A: yield, dirty money, heat, purity from the formulas
+    A->>D: UPDATE empire, COMMIT
+    A-->>C: empire, effort, yield_gained, dirty_gained, heat_added, purity_delta
 ```
 
----
+### Laundering a transfer
 
-## 5. Game Mechanics & Formulas
+The slow part (the ML call) happens *before* the database lock is taken, and everything is
+re-checked inside the lock, so a slow ML service can never keep a player's empire locked.
 
-All numbers below are taken directly from the source (`backend/internal/*/service.go`).
-
-### 5.1 New empire defaults
-
-An empire is created **lazily** the first time any empire-aware endpoint is called for a user.
-
-| Field | Default |
-|---|---|
-| `purity_rating` | `50.0` |
-| `batch_yield` | `10.0` kg |
-| `heat_level` | `0.0` |
-| `dirty_money` / `clean_money` | `0` / `0` |
-| `territory_count` | `0` |
-| `name` | `"New Empire"` if first created via `GET /empire`, otherwise `"Empire"` |
-
-### 5.2 Cooking — `POST /empire/cook`
-
-```
-yield_gain  = effort × (purity_rating / 100) × 5
-batch_yield += yield_gain
-dirty_money += yield_gain × 1500
-heat_level  += effort × 2.5          (clamped to ≤ 100)
-```
-
-| Effort | Yield gain @ purity 50 | Dirty money gain | Heat gain |
-|---:|---:|---:|---:|
-| 1 | 2.5 kg | $3,750 | +2.5 |
-| 5 | 12.5 kg | $18,750 | +12.5 |
-| 7 | 17.5 kg | $26,250 | +17.5 |
-| 10 | 25.0 kg | $37,500 | +25.0 |
-
-### 5.3 Laundering — `POST /launder`
-
-```
-cleaned      = amount × 0.75            (fixed 25 % loss)
-dirty_money -= amount
-clean_money += cleaned
-heat_level  += amount / 100000
-flagged      = amount > 50000
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as Go API
+    participant M as ML service
+    participant D as PostgreSQL
+    C->>A: POST /launder {amount, business_id}
+    A->>A: validate the amount ($100 to $100,000,000)
+    A->>D: read the front and its last 19 transfers (no lock)
+    A->>M: POST /ml/laundering/analyze
+    alt ML answers sensibly
+        M-->>A: risk score, anomaly, patterns
+    else off, slow, down, or nonsense
+        A->>A: built-in analysis, source local
+    end
+    A->>D: BEGIN, lock the empire row
+    A->>D: re-check that the front is yours and open and there is enough dirty money
+    A->>D: move money, add heat, raise suspicion, maybe close the front, write the transaction
+    A->>D: COMMIT
+    A-->>C: transaction, cleaned_amount, fee, suspicion_gain, front_closed, front, empire, analysis
+    opt the transfer was flagged
+        A->>M: POST /ml/evidence (best effort, after the commit)
+    end
 ```
 
-A `Transaction` of type `laundered` is written for `cleaned` dollars. The ledger endpoint returns the **50 most recent** transactions (newest first).
+### The DEA's assessment
 
-### 5.4 DEA threat score — `GET /dea/threat`
-
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as Go API
+    participant M as ML service
+    participant D as PostgreSQL
+    C->>A: GET /game/state or GET /dea/threat
+    A->>D: read heat, flagged count, batch yield, territories, age
+    A->>M: POST /ml/threat/analyze
+    alt valid answer (score 0 to 100, known level)
+        M-->>A: threat_score, risk_level, prediction, recommendation
+    else anything else
+        A->>A: heuristic model, source heuristic
+    end
+    A->>D: lock, compare with the latest row
+    alt changed (level, 0.5 points, new evidence or 5 minutes)
+        A->>D: insert a new row, keep only the newest 200
+    else unchanged
+        A->>D: reuse the latest row
+    end
+    A-->>C: the current threat
 ```
-score = (heat_level × 0.4) + (flagged_transactions × 3.0) + (batch_yield × 0.1)
-score = min(score, 100)
+
+### Consulting Saul
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as Go API
+    participant L as Anthropic API
+    participant D as PostgreSQL
+    C->>A: POST /legal/consult {charge, evidence, player_context}
+    A->>A: validate lengths (200 and 2000 characters)
+    alt no ANTHROPIC_API_KEY
+        A-->>C: 503 Saul is not available (no API key configured)
+    else key present
+        A->>L: messages request, 25 s timeout, reply capped at 1 MiB
+        alt Claude fails, is slow or answers badly
+            A-->>C: 502 Saul is not answering right now (details only logged)
+        else usable answer
+            L-->>A: advice, risk level, defence
+            A->>D: store the case (status open, severity 1 to 4)
+            A-->>C: the saved case
+        end
+    end
 ```
 
-The result is **persisted** in `dea_threats` (one active row per empire, lead agent `"Hank Schrader"`) and returned to the client. The dashboard's *DEA Heat* tile reads this stored value, so it shows `0 %` until `/dea/threat` has been called at least once.
-
-**Risk bands used by the web UI** (`/dashboard/dea`):
+### How the API survives a bad ML service
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    [*] --> LOW
-    LOW --> ELEVATED: score above 25
-    ELEVATED --> HIGH: score above 50
-    HIGH --> CRITICAL: score above 75
-    CRITICAL --> HIGH: score at or below 75
-    HIGH --> ELEVATED: score at or below 50
-    ELEVATED --> LOW: score at or below 25
-
-    LOW: LOW - green - no active investigation
-    ELEVATED: ELEVATED - gold - Hank is sniffing around
-    HIGH: HIGH - orange - a case is being built
-    CRITICAL: CRITICAL - red - contact Saul
+    [*] --> Closed
+    Closed --> Closed: success resets the failure count
+    Closed --> Open: 3 failures in a row
+    Open --> HalfOpen: after 15 seconds
+    HalfOpen --> Closed: the one trial request succeeds
+    HalfOpen --> Open: the trial fails
+    note right of Open
+        No request is sent to the ML service.
+        The API answers from its built-in rules.
+    end note
 ```
 
-### 5.5 Worked example
+On top of the breaker, every ML answer is *validated* before it is trusted: a score outside 0 to
+100, an unknown risk level or a missing field is treated as a failure and the built-in rules
+answer instead.
 
-A player cooks four batches at effort 10, then launders $100,000:
-
-| Step | Purity | Yield (kg) | Dirty $ | Clean $ | Heat | Flagged tx |
-|---|---:|---:|---:|---:|---:|---:|
-| New empire | 50 | 10 | 0 | 0 | 0 | 0 |
-| Cook ×4 @ effort 10 | 50 | 110 | 150,000 | 0 | 100 (capped) | 0 |
-| Launder $100,000 | 50 | 110 | 50,000 | 75,000 | 101 *(laundering does not clamp)* | 1 |
-
-`score = 101 × 0.4 + 1 × 3 + 110 × 0.1 = 40.4 + 3 + 11 = 54.4` → **HIGH**.
-
-### 5.6 Saul Goodman (LLM)
-
-The prompt asks the model to respond *in character* with (1) legal advice, (2) a risk level, and (3) a defense strategy in under 200 words. The whole reply is returned as `advice`. The `risk` (`"medium"`) and `defense` (`"See Saul's advice above"`) fields are currently static placeholders.
-
----
-
-## 6. Data Model
-
-GORM auto-migrates six tables on every backend start. All models embed `gorm.Model` (`ID`, `CreatedAt`, `UpdatedAt`, `DeletedAt` → soft deletes).
+### Data model
 
 ```mermaid
 erDiagram
-    USERS ||--|| EMPIRES : "owns (user_id)"
-    EMPIRES ||--o{ FRONT_BUSINESSES : "operates (empire_id)"
-    EMPIRES ||--o{ TRANSACTIONS : "records (empire_id)"
-    EMPIRES ||--o{ LEGAL_CASES : "faces (empire_id)"
-    EMPIRES ||--o{ DEA_THREATS : "tracked by (empire_id)"
-    FRONT_BUSINESSES ||--o{ TRANSACTIONS : "business_id (soft reference)"
+    User ||--o| Empire : owns
+    Empire ||--o{ FrontBusiness : runs
+    Empire ||--o{ Transaction : records
+    Empire ||--o{ LegalCase : faces
+    Empire ||--o{ DEAThreat : "is assessed in"
+    FrontBusiness ||--o{ Transaction : "is used by"
 
-    USERS {
+    User {
         uint id PK
-        string username UK "not null"
-        string email UK "not null"
-        string password_hash "bcrypt, never serialized"
-        string alias "street name"
+        string username UK
+        string email UK
+        string password_hash "bcrypt, never serialised"
+        string alias
     }
-    EMPIRES {
+    Empire {
         uint id PK
-        uint user_id FK
+        uint user_id UK
         string name
         float purity_rating
         float batch_yield
         float dirty_money
         float clean_money
         float heat_level
+        time heat_updated_at
         int territory_count
     }
-    FRONT_BUSINESSES {
+    FrontBusiness {
         uint id PK
-        uint empire_id FK
+        uint empire_id
         string name
         string type
         float revenue
         float suspicion
         bool is_active
+        string shutdown_reason
     }
-    TRANSACTIONS {
+    Transaction {
         uint id PK
-        uint empire_id FK
+        uint empire_id
         float amount
-        string type "dirty, clean, laundered"
-        string description
+        string type "dirty, clean or laundered"
         uint business_id
         bool flagged
+        string flag_reason
+        float risk_score
     }
-    LEGAL_CASES {
+    LegalCase {
         uint id PK
-        uint empire_id FK
+        uint empire_id
         string charge
         string evidence
-        string status "open, dismissed, convicted"
-        int severity
+        string status "open, dismissed or convicted"
+        int severity "1 to 4"
+        string risk
+        string advice
+        string defense
     }
-    DEA_THREATS {
+    DEAThreat {
         uint id PK
-        uint empire_id FK
+        uint empire_id
         float threat_score
         int evidence_count
         string lead_agent
         bool is_active
+        string risk_level
+        string source "ml or heuristic"
     }
 ```
 
-| Table | Written by | Read by |
-|---|---|---|
-| `users` | `POST /auth/register` | `POST /auth/login` |
-| `empires` | `GET /empire` (lazy create), cook, launder | everything |
-| `front_businesses` | `POST /empire/front` | `GET /empire`, `GET /game/state` (preloaded) |
-| `transactions` | `POST /launder` | `GET /transactions`, DEA flagged count |
-| `dea_threats` | `GET /dea/threat` | `GET /dea/threat`, `GET /game/state` |
-| `legal_cases` | *(model + table exist, no endpoint writes it yet)* | `GET /game/state` |
+Every model also carries `id`, `created_at`, `updated_at` and a soft-delete column. Migrations
+are additive (`AutoMigrate`): adding a column is safe, renaming or dropping one is a manual job.
 
-> **JSON field casing.** Because `gorm.Model` carries no JSON tags, its fields serialize as `ID`, `CreatedAt`, `UpdatedAt`, `DeletedAt` (capitalized), while the rest of each model uses snake_case (`dirty_money`, `heat_level`, …).
+### Consistency under concurrency
 
----
+- **One lock per player.** `empire.WithEmpire` opens a transaction and reads the player's empire
+  row `FOR UPDATE`. Cooking, laundering, claiming territories and opening fronts all go through
+  it, so concurrent requests queue up instead of overwriting each other.
+- **No double empires.** The empire is created on first use under a unique index on `user_id`
+  with `ON CONFLICT DO NOTHING`, so simultaneous first requests still create exactly one.
+- **No long locks.** Network calls (ML, Claude) are made before a lock is taken or after it is
+  released, never while holding it.
+- **One active DEA row.** The history is updated under a lock on the empire so concurrent
+  evaluations create one row, not several, and exactly one row is marked active.
+- **Tests that prove it.** The test suite fires concurrent cooks, transfers, front openings and
+  evaluations and checks that no update is lost, money cannot be overdrawn and limits hold.
 
-## 7. Tech Stack
+### Web client architecture
 
-| Layer | Technology | Version (from manifests) | Purpose |
-|---|---|---|---|
-| Backend language | Go | `go 1.26.1` (go.mod) | REST API & game logic |
-| HTTP framework | Gin | v1.12.0 | Routing, binding, middleware |
-| CORS | gin-contrib/cors | v1.7.7 | Browser cross-origin policy |
-| ORM | GORM + pgx driver | gorm v1.31.1, driver/postgres v1.6.0 | PostgreSQL access, auto-migration |
-| Auth | golang-jwt/jwt v5, x/crypto bcrypt | v5.3.1 | JWT (HS256) + password hashing |
-| Config | godotenv | v1.5.1 | `.env` loading |
-| Database | PostgreSQL | 15 | Persistent game state |
-| ML service | FastAPI + Uvicorn | 0.136.3 / 0.48.0 | ML microservice |
-| ML libraries | scikit-learn, scipy, networkx, numpy | 1.8.0 / 1.17.1 / 3.6.1 / 2.4.6 | Classification, optimization, anomaly detection, graphs |
-| Validation | Pydantic | 2.13.4 | Request/response schemas |
-| Web framework | Next.js (App Router) + React | 16.2.6 / 19.2.4 | Web client |
-| Web language | TypeScript | ^5 | Type safety |
-| Web HTTP | Axios | ^1.16.1 | API client with JWT interceptor |
-| Web styling | Inline styles + CSS variables (Tailwind 4 installed) | — | "Dark ops" aesthetic |
-| Mobile | Flutter / Dart | Dart SDK `^3.10.7` | iOS & Android client |
-| Mobile state | provider | ^6.1.5+1 | `ChangeNotifier` pattern |
-| Mobile storage / HTTP | shared_preferences, http | ^2.5.5 / ^1.6.0 | Token persistence, API calls |
-| LLM | Anthropic Messages API | `claude-sonnet-4-20250514` (hard-coded) | Saul Goodman |
-
-> Several web dependencies — `@tanstack/react-query`, `zustand`, `recharts`, `lucide-react` — are declared in `package.json` but **not yet used** by any page. They are reserved for upcoming data-fetching, state, and charting work.
-
----
-
-## 8. Project Structure
-
+```mermaid
+flowchart TB
+    subgraph Pages["Next.js App Router pages"]
+        P1["/ landing"]
+        P2["/login, /register"]
+        P3["/dashboard and its five pages"]
+    end
+    Views["Client views<br/>EmpireView, FrontsView, LaunderView, DeaView, LegalView"]
+    Shell["DashboardShell and GameStateGate"]
+    Q["TanStack Query<br/>queries.ts: keys, hooks, invalidation"]
+    S["zustand store<br/>who is signed in"]
+    Api["api.ts<br/>typed axios client, cookie credentials"]
+    V["Pure helpers<br/>validation, format, rules, risk, dea"]
+    Server["Go API"]
+    P1 --> Views
+    P2 --> S
+    P3 --> Shell --> Views
+    Views --> Q --> Api --> Server
+    Views --> V
+    Api -->|"401"| S
 ```
+
+### Mobile client architecture
+
+```mermaid
+flowchart TB
+    main["main.dart"] --> Root["HeisenbergApp"]
+    Root --> ApiS["ApiService<br/>typed errors, Bearer token"]
+    Root --> Auth["AuthProvider<br/>signed in or not"]
+    Auth -->|"status changes rebuild everything below"| Scope["SessionScope<br/>keyed by auth status"]
+    Scope --> G["GameProvider"]
+    Scope --> L["LedgerProvider"]
+    Scope --> De["DeaProvider"]
+    Scope --> Le["LegalProvider"]
+    Scope --> App["MaterialApp and AuthGate"]
+    App --> Screens["Dashboard, Cook lab, Fronts,<br/>Launder, DEA file, Saul"]
+    Screens --> G
+    Screens --> L
+    Screens --> De
+    Screens --> Le
+    G --> ApiS
+    L --> ApiS
+    De --> ApiS
+    Le --> ApiS
+```
+
+---
+
+## Technology stack
+
+| Layer | Technology | Notes |
+| --- | --- | --- |
+| API | Go 1.26, Gin 1.12 | `gin-contrib/cors` for CORS, `go-playground/validator` for input |
+| Persistence | GORM 1.31, pgx driver, PostgreSQL 16 | additive `AutoMigrate`, pool of 25 connections |
+| Auth | bcrypt, JWT (HS256, `golang-jwt/jwt/v5`) | httpOnly cookie for the web, Bearer for mobile |
+| ML service | FastAPI 0.136, Uvicorn, Pydantic 2 | Python 3.12, all dependencies pinned |
+| ML libraries | scikit-learn 1.8, SciPy 1.17, NetworkX 3.6, NumPy 2.4 | logistic regression, Isolation Forest, scalar minimisation, evidence graph |
+| Legal | Anthropic Messages API | model from `ANTHROPIC_MODEL`, optional |
+| Web | Next.js 16.2 (App Router, Turbopack), React 19.2, TypeScript 5 | `output: "standalone"` |
+| Web state and data | TanStack Query 5, zustand 5, axios | recharts 3 for the threat chart, lucide icons |
+| Web styling | Tailwind CSS 4 plus a small global stylesheet | fonts: Bebas Neue, Barlow, Share Tech Mono |
+| Web tests | Vitest 5, Testing Library, happy-dom | 24 files, 315 tests |
+| Mobile | Flutter 3.47.5, Dart 3.13 | Provider 6, `http`, `shared_preferences` |
+| Containers | Docker Compose, multi-stage non-root images | three networks, health checks, one named volume |
+| CI | GitHub Actions | five jobs including the whole stack |
+
+---
+
+## Repository layout
+
+```text
 heisenberg-os/
-├── backend/                         # Go REST API
-│   ├── cmd/server/main.go           # Entry point: env, DB init, CORS, route groups
-│   ├── internal/
-│   │   ├── auth/                    # handler.go + service.go — register, login, JWT issue
-│   │   ├── empire/                  # handler.go + service.go — empire state, cook, fronts
-│   │   ├── game/                    # handler.go + service.go — aggregated game state
-│   │   ├── laundering/              # handler.go + service.go — launder + ledger
-│   │   ├── dea/                     # handler.go + agent.go   — threat score calculation
-│   │   ├── legal/                   # handler.go + service.go — Saul via Anthropic API
-│   │   ├── middleware/auth.go       # JWTAuth(): validates Bearer token, sets user_id
-│   │   ├── models/                  # user.go, empire.go, transaction.go, case.go
-│   │   └── db/db.go                 # gorm.Open + AutoMigrate
-│   ├── pkg/response/response.go     # OK()/Fail() + APIResponse envelope
-│   ├── go.mod / go.sum
-│   └── .env                         # local secrets (git-ignored)
-│
-├── ml-service/                      # FastAPI microservice
-│   ├── app/
-│   │   ├── main.py                  # App, CORS, router registration, /health
-│   │   ├── models/schemas.py        # Pydantic request/response models
-│   │   ├── routers/
-│   │   │   ├── threat.py            # POST /ml/threat/analyze
-│   │   │   ├── yield_optimizer.py   # POST /ml/yield/optimize
-│   │   │   └── laundering.py        # POST /ml/laundering/analyze
-│   │   └── services/
-│   │       ├── dea_agent.py         # GradientBoosting threat model + evidence graph
-│   │       ├── yield_model.py       # scipy yield optimizer
-│   │       └── laundering_detector.py  # IsolationForest + rule-based patterns
-│   └── requirements.txt
-│
-├── web/                             # Next.js 16 App Router
-│   ├── app/
-│   │   ├── layout.tsx               # Root layout + Google Fonts
-│   │   ├── globals.css              # Design tokens (CSS variables)
-│   │   ├── page.tsx                 # Landing page
-│   │   ├── lib/api.ts               # Axios instance + JWT request interceptor
-│   │   ├── login/page.tsx
-│   │   ├── register/page.tsx
-│   │   └── dashboard/
-│   │       ├── page.tsx             # Empire overview + navigation grid
-│   │       ├── empire/page.tsx      # Cook Lab
-│   │       ├── launder/page.tsx     # Laundering + ledger
-│   │       ├── dea/page.tsx         # Threat gauge
-│   │       └── legal/page.tsx       # Saul consultation
-│   ├── AGENTS.md / CLAUDE.md        # Notes for AI coding agents (see §10.3)
-│   └── package.json, tsconfig.json, next.config.ts, eslint.config.mjs, postcss.config.mjs
-│
-├── mobile/                          # Flutter app (id: com.heisenbergos.mobile)
-│   ├── lib/
-│   │   ├── main.dart                # MultiProvider + dark gold theme
-│   │   ├── services/api_service.dart
-│   │   ├── providers/               # auth_provider.dart, empire_provider.dart
-│   │   ├── screens/                 # splash, login, dashboard, empire, dea, legal
-│   │   └── widgets/stat_card.dart
-│   ├── test/widget_test.dart
-│   ├── android/ ios/ linux/ macos/ windows/ web/   # Flutter platform scaffolds
-│   └── pubspec.yaml
-│
-├── .gitignore                       # node_modules, .env, __pycache__, venv, build, .dart_tool …
-└── README.md
+|-- docker-compose.yml          the whole stack: postgres, ml-service, backend, web
+|-- .env.example                variables read by docker-compose.yml
+|-- CHANGELOG.md                what changed, including every breaking API change
+|-- .github/workflows/ci.yml    five jobs: backend, ml, web, mobile, docker stack
+|-- scripts/
+|   |-- verify-all.ps1          runs every suite and prints a summary table
+|   `-- smoke-test.ps1          plays a short game against a running stack
+|
+|-- backend/                    Go API
+|   |-- cmd/server/             main(): config, database, migrate, serve, graceful stop
+|   |-- internal/
+|   |   |-- auth/               register, login, logout, me, bcrypt, JWT
+|   |   |-- config/             environment variables and their validation
+|   |   |-- db/                 connection with retries, pool, migrations
+|   |   |-- dea/                threat evaluation, history, evidence
+|   |   |-- empire/             cook lab, territories, fronts, advice, WithEmpire
+|   |   |-- game/               combined game state, public statistics
+|   |   |-- laundering/         launder transaction, analysis, ledger
+|   |   |-- legal/              Saul and the case files
+|   |   |-- middleware/         JWT, rate limit, body limit, JSON only, origin, headers
+|   |   |-- mlclient/           ML service client with circuit breaker
+|   |   |-- models/             GORM models
+|   |   `-- server/             router and integration tests of the whole API
+|   |-- pkg/response/           response envelope and validation error sentences
+|   |-- Dockerfile              multi-stage, static binary, non-root
+|   `-- .env.example
+|
+|-- ml-service/                 FastAPI service
+|   |-- app/
+|   |   |-- main.py             app, routers, /health
+|   |   |-- security.py         shared API key check (constant-time compare)
+|   |   |-- models/schemas.py   Pydantic request and response models with limits
+|   |   |-- routers/            threat, evidence, yield_optimizer, laundering
+|   |   `-- services/           dea_agent, yield_model, laundering_detector
+|   |-- tests/                  117 tests
+|   |-- requirements.txt        pinned runtime dependencies
+|   |-- requirements-dev.txt    plus pytest and httpx
+|   `-- Dockerfile              python:3.12-slim, non-root
+|
+|-- web/                        Next.js client (see web/README.md)
+|   |-- app/                    pages, components, lib (api, queries, store, validation, ...)
+|   `-- Dockerfile              three-stage build, standalone server, non-root
+|
+`-- mobile/                     Flutter client (see mobile/README.md)
+    |-- lib/                    models, services, providers, screens, widgets, utils
+    `-- test/                   unit and widget tests, support/fixtures.dart
 ```
 
 ---
 
-## 9. Getting Started
+## Getting started
 
-### 9.1 Prerequisites
+### Prerequisites
 
-| Tool | Version | Needed for |
-|---|---|---|
-| [Go](https://go.dev/dl/) | matches `go.mod` (`1.26.1`) | Backend |
-| [Python](https://python.org) | 3.11+ (required by the pinned numpy / scikit-learn) | ML service |
-| [Node.js](https://nodejs.org) | 20+ | Web (Next.js 16) |
-| [Flutter](https://flutter.dev) | stable with Dart `^3.10.7` | Mobile |
-| [Docker](https://docker.com/products/docker-desktop) | any recent | PostgreSQL |
-| [Git](https://git-scm.com) | any | Cloning |
-| Anthropic API key | — | *Optional* — only for the Saul Goodman feature |
+| To run | You need |
+| --- | --- |
+| the whole stack | Docker with Compose v2 |
+| the backend alone | Go 1.26, a PostgreSQL 16 database |
+| the ML service alone | Python 3.12 |
+| the web client alone | Node.js 22.12 or newer |
+| the mobile client | Flutter 3.47.5 and an emulator or an Android phone |
 
-### 9.2 Quick start (4 terminals)
+### Option A: everything in Docker (recommended)
 
 ```bash
-# 0 — clone
 git clone https://github.com/MuaazTasawar/heisenberg-os.git
 cd heisenberg-os
+cp .env.example .env
 ```
 
-| Terminal | Command | Result |
-|---|---|---|
-| **1 · Database** | see [9.3](#93-start-postgresql) | Postgres on `:5432` |
-| **2 · Backend** | `cd backend && go run cmd/server/main.go` | API on `:8080` |
-| **3 · ML service** *(optional)* | `cd ml-service && uvicorn app.main:app --reload --port 8000` | ML on `:8000` |
-| **4 · Web** | `cd web && npm install && npm run dev` | UI on `:3000` |
-
-Then open **http://localhost:3000**, click **NEW IDENTITY**, register, log in, and start cooking.
-
-### 9.3 Start PostgreSQL
-
-**PowerShell**
-
-```powershell
-docker run --name heisenberg-postgres `
-  -e POSTGRES_USER=postgres `
-  -e POSTGRES_PASSWORD=password `
-  -e POSTGRES_DB=heisenberg_os `
-  -p 5432:5432 `
-  -d postgres:15
-```
-
-**macOS / Linux**
+Edit `.env` and set two secrets (everything else has a working default):
 
 ```bash
-docker run --name heisenberg-postgres \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=password \
-  -e POSTGRES_DB=heisenberg_os \
-  -p 5432:5432 \
-  -d postgres:15
+# JWT_SECRET: at least 32 characters
+openssl rand -hex 32
+# ML_API_KEY: shared between the API and the ML service (or leave empty for local use)
+openssl rand -hex 16
 ```
 
-After a reboot, bring it back with `docker start heisenberg-postgres`.
+On Windows PowerShell, `[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')` makes
+a 64-character secret. Keep `POSTGRES_PASSWORD` to letters and digits: it becomes part of a URL.
 
-### 9.4 Backend (Go)
+```bash
+docker compose up -d --build --wait     # first build takes several minutes
+```
+
+| What | Address |
+| --- | --- |
+| Web client | <http://localhost:3100> |
+| API | <http://localhost:8180/api/v1> |
+| Health check | <http://localhost:8180/healthz> |
+
+The host ports (3100 and 8180) are deliberately different from the development servers (3000
+and 8080) so both can run at once. They can be changed with `HOS_WEB_PORT` and `HOS_API_PORT` in
+`.env`.
+
+Check that it works by playing a short game against it:
+
+```powershell
+./scripts/smoke-test.ps1 -RequireMl
+```
+
+```bash
+docker compose logs -f backend      # follow the API log
+docker compose down                 # stop (add -v to also delete the database)
+```
+
+### Option B: develop each part on its own
+
+**1. PostgreSQL**
+
+```bash
+docker run -d --name heisenberg-postgres -p 5432:5432 \
+  -e POSTGRES_PASSWORD=choose-a-password -e POSTGRES_DB=heisenberg_os \
+  postgres:16-alpine
+```
+
+**2. ML service** (optional: the API works without it)
+
+```bash
+cd ml-service
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --port 8000
+# interactive docs: http://localhost:8000/docs
+```
+
+**3. Backend**
 
 ```bash
 cd backend
-cp .env.example .env          # Windows: copy .env.example .env
-# if .env.example is missing, create .env by hand — see §12
-go mod tidy
-go run cmd/server/main.go     # → http://localhost:8080
+cp .env.example .env        # then set DATABASE_URL and JWT_SECRET (openssl rand -hex 32)
+go run ./cmd/server         # http://localhost:8080
 ```
 
-On start the server loads `.env` (logging "No .env file found" if absent), connects to Postgres, **auto-migrates all tables**, and serves `/api/v1`.
+The API reports every configuration problem at once at start-up, so a missing secret is easy to
+fix. Tables are created and migrated automatically.
 
-Production-style build:
-
-```bash
-go build -o heisenberg-server ./cmd/server
-./heisenberg-server
-```
-
-> ⚠️ **Set `GIN_MODE=release`** for anything beyond local development.
-
-### 9.5 ML service (Python)
-
-```powershell
-cd ml-service
-python -m venv venv
-.\venv\Scripts\Activate.ps1          # Windows PowerShell
-# source venv/bin/activate           # macOS / Linux
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
-
-- Swagger UI: **http://localhost:8000/docs**
-- Health check: `GET http://localhost:8000/health` → `{"status":"alive","message":"I am the danger"}`
-
-> `requirements.txt` is a full `pip freeze` and is saved as **UTF-16 LE with CRLF line endings** (typical of PowerShell redirection). Modern pip reads it fine; if an older tool chokes, re-save it as UTF-8. It also contains packages the code does not import (`SQLAlchemy`, `passlib`, `python-jose`, …).
-
-### 9.6 Web (Next.js)
+**4. Web client**
 
 ```bash
 cd web
-npm install
-echo "NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1" > .env.local
-npm run dev                  # → http://localhost:3000
+npm ci
+cp .env.example .env.local  # NEXT_PUBLIC_API_URL, default http://localhost:8080/api/v1
+npm run dev                 # http://localhost:3000
 ```
 
-Production build: `npm run build && npm start`. Lint: `npm run lint`.
-
-### 9.7 Mobile (Flutter)
+**5. Mobile client**
 
 ```bash
 cd mobile
 flutter pub get
-flutter devices              # list targets
-flutter run                  # or: flutter run -d <device_id>
+flutter run                                   # Android emulator: API at 10.0.2.2:8080
+# a real phone: use your computer's address on the Wi-Fi
+flutter run --dart-define=API_BASE_URL=http://192.168.1.5:8080/api/v1
 ```
 
-Point the app at your backend by editing `lib/services/api_service.dart`:
+Against the Docker stack, use port 8180 instead. More detail is in
+[`mobile/README.md`](mobile/README.md).
 
-```dart
-// Android emulator (default in the repo)
-static const String baseUrl = 'http://10.0.2.2:8080/api/v1';
-// iOS simulator
-static const String baseUrl = 'http://localhost:8080/api/v1';
-// Physical device — your computer's LAN IP, same Wi-Fi network
-static const String baseUrl = 'http://192.168.x.x:8080/api/v1';
-```
-
-Release APK: `flutter build apk --release` → `build/app/outputs/flutter-apk/app-release.apk`.
-**Read [§16](#16-troubleshooting) first** — the committed Android manifest does not yet declare the `INTERNET` permission for release builds.
-
-### 9.8 End-to-end smoke test (curl)
+### Try the API with curl
 
 ```bash
-API=http://localhost:8080/api/v1
-
-# 1. Register
-curl -s -X POST $API/auth/register -H 'Content-Type: application/json' \
-  -d '{"username":"walter","email":"walt@example.com","password":"iamthedanger","alias":"Heisenberg"}'
-
-# 2. Login → copy the token
-TOKEN=$(curl -s -X POST $API/auth/login -H 'Content-Type: application/json' \
-  -d '{"email":"walt@example.com","password":"iamthedanger"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])')
-
-# 3. Cook four max-effort batches
-for i in 1 2 3 4; do
-  curl -s -X POST $API/empire/cook -H "Authorization: Bearer $TOKEN" \
-    -H 'Content-Type: application/json' -d '{"effort":10}' >/dev/null
-done
-
-# 4. Add a front business, then launder $100,000 through it
-curl -s -X POST $API/empire/front -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{"name":"Los Pollos Hermanos","type":"restaurant"}'
-curl -s -X POST $API/launder -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{"amount":100000,"business_id":1}'
-
-# 5. Check how worried Hank should be, then view everything
-curl -s $API/dea/threat -H "Authorization: Bearer $TOKEN"
-curl -s $API/game/state -H "Authorization: Bearer $TOKEN"
-```
-
-<details>
-<summary><b>PowerShell equivalent (login + cook)</b></summary>
-
-```powershell
-$api = "http://localhost:8080/api/v1"
-$login = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType "application/json" `
-  -Body '{"email":"walt@example.com","password":"iamthedanger"}'
-$h = @{ Authorization = "Bearer $($login.data.token)" }
-Invoke-RestMethod -Method Post -Uri "$api/empire/cook" -Headers $h -ContentType "application/json" -Body '{"effort":10}'
-```
-</details>
-
----
-
-## 10. Service Deep Dives
-
-### 10.1 Backend — Go
-
-#### Startup sequence (`cmd/server/main.go`)
-
-1. `godotenv.Load()` — read `.env` if present.
-2. `db.Init()` — open Postgres from `DATABASE_URL` (fatal on failure), `AutoMigrate` the six models.
-3. `gin.Default()` — logger + panic recovery; `SetTrustedProxies(["127.0.0.1"])`.
-4. CORS: origin `http://localhost:3000`, methods `GET POST PUT DELETE OPTIONS`, headers `Authorization, Content-Type`, credentials allowed.
-5. Mount public routes (`auth`) on `/api/v1`, then a **protected group** wrapped in `middleware.JWTAuth()` for `game`, `empire`, `dea`, `laundering`, `legal`.
-6. Listen on `PORT` (default `8080`).
-
-#### Authentication flow
-
-- **Register**: `username` (required, unique), `email` (required, valid format, unique), `password` (required, min 6), `alias` (optional). Password is bcrypt-hashed with `bcrypt.DefaultCost`.
-- **Login**: looks up by email, compares the hash, returns an HS256 JWT with claims `{ user_id, exp }` valid for **72 hours**.
-- **Middleware** (`JWTAuth`): requires `Authorization: Bearer <token>`, validates signature/expiry with `JWT_SECRET`, and stores `user_id` (`uint`) in the Gin context for handlers (`c.GetUint("user_id")`).
-
-#### Response envelope (`pkg/response`)
-
-Every handler responds through two helpers:
-
-```jsonc
-// success — response.OK(c, status, message, data)
-{ "success": true,  "message": "Batch cooked", "data": { /* payload */ } }
-
-// failure — response.Fail(c, status, err)
-{ "success": false, "message": "", "error": "insufficient dirty money" }
-```
-
-> The JWT middleware is the one exception: it aborts with a bare `{"error": "missing token"}` or `{"error": "invalid token"}` (HTTP 401) rather than the envelope.
-
-#### Personality built into the API
-
-| Endpoint | Success message |
-|---|---|
-| `POST /auth/register` | `Say my name` |
-| `POST /auth/login` | `I am the one who knocks` |
-| `GET /empire` | `Empire retrieved` |
-| `POST /empire/cook` | `Batch cooked` |
-| `POST /empire/front` | `Front business added — keep it clean` |
-| `GET /game/state` | `Game state loaded` |
-| `POST /launder` | `Money's clean, Mr. White` |
-| `GET /transactions` | `Transaction ledger` |
-| `GET /dea/threat` | `Stay one step ahead of Hank` |
-| `POST /legal/consult` | `Better call Saul` |
-
-### 10.2 ML Service — FastAPI
-
-A self-contained service (`app/main.py`) exposing three routers under `/ml/*`, a `/health` probe, and auto-generated OpenAPI docs at `/docs` and `/redoc`.
-
-#### Models at a glance
-
-| Service | Algorithm | Inputs | How it works |
-|---|---|---|---|
-| **DEA Threat Agent** (`dea_agent.py`) | `GradientBoostingClassifier(n_estimators=100)` + `networkx.DiGraph` | heat, flagged tx, batch yield, territories, days active | Trained at start-up on 500 seeded synthetic samples; predicted probability of the "detected" class ×100 is the threat score |
-| **Yield Optimizer** (`yield_model.py`) | `scipy.optimize.minimize` | purity, effort, supply quality, lab capacity | Predicts yield and searches effort ∈ [0, 100] that maximizes it |
-| **Laundering Detector** (`laundering_detector.py`) | `IsolationForest(contamination=0.15)` + rules | transaction amounts, revenues, time gaps, business type | Anomaly flag from mean/std/time-gap features plus four human-readable pattern rules |
-
-#### Endpoint contracts & real example outputs
-
-The examples below were produced by running the service's own code.
-
-<details open>
-<summary><b>POST /ml/threat/analyze</b></summary>
-
-Feature scaling used internally: `heat/100`, `flagged/20`, `yield/1000`, `territories/10`, `days/365`, plus a small random noise feature (`rand × 0.1`).
-
-```jsonc
-// Request — ThreatInput
-{ "empire_id": 1, "heat_level": 100, "flagged_transactions": 20,
-  "batch_yield": 1000, "territory_count": 10, "days_active": 365 }
-
-// Response — ThreatOutput
-{ "threat_score": 99.94, "risk_level": "critical",
-  "prediction": "They know. It's over — unless you talk to Saul.",
-  "recommendation": "Full operational freeze. Destroy evidence. Run." }
-```
-
-| Score | `risk_level` | Prediction | Recommendation |
-|---|---|---|---|
-| < 25 | `low` | Hank suspects nothing. Stay clean. | Continue operations. Keep front businesses active. |
-| 25 – 50 | `medium` | Hank is sniffing around. Reduce activity. | Pause large transactions. Increase laundering ratio. |
-| 50 – 75 | `high` | A case is being built. Lawyer up. | Shut down one territory. Consult Saul immediately. |
-| ≥ 75 | `critical` | They know. It's over — unless you talk to Saul. | Full operational freeze. Destroy evidence. Run. |
-
-> Because the model is trained on synthetic uniform data with a linear-threshold label, it behaves almost like a step function: moderate inputs (e.g. heat 62.5, 4 flagged tx, 120 kg) score ≈ 0.5 (*low*), while saturated inputs score ≈ 99+ (*critical*).
-</details>
-
-<details>
-<summary><b>POST /ml/yield/optimize</b></summary>
-
-```
-predicted_yield = capacity × (supply/100) × (effort/100) × (1 + (purity − 50)/200)
-efficiency      = predicted_yield / capacity × 100
-purity_proj     = min(100, purity + optimal_effort × 0.05)
-```
-
-```jsonc
-// Request — YieldInput
-{ "current_purity": 50, "effort_level": 60, "supply_quality": 80, "lab_capacity": 100 }
-
-// Response — YieldOutput
-{ "predicted_yield": 48.0, "optimal_effort": 100.0,
-  "purity_projection": 55.0, "efficiency_score": 48.0 }
-```
-</details>
-
-<details>
-<summary><b>POST /ml/laundering/analyze</b></summary>
-
-Feature vector: `[mean(amounts), std(amounts), mean(time_gaps)]`. `business_revenues` is accepted but currently unused.
-
-Pattern rules:
-
-| Rule | Trigger |
-|---|---|
-| Large single transaction detected | any amount > 50,000 |
-| Structuring pattern — identical amounts | > 1 amount and `std < 100` |
-| High-frequency transactions | mean time gap < 1 |
-| Revenue inconsistent with business type | `car_wash` / `nail_salon` with mean amount > 20,000 |
-
-`risk_score = min(100, 20 × patterns + (40 if anomaly else 0))`; recommendation is *"Reduce transaction sizes"* above 50, otherwise *"Patterns look normal"*. An empty `amounts` list returns `risk_score 0` and `"No data"`.
-
-```jsonc
-// Request — TransactionPattern (classic structuring)
-{ "amounts": [9500, 9500, 9500, 9500],
-  "business_revenues": [12000, 11800, 12100, 12050],
-  "time_gaps": [0.5, 0.4, 0.6, 0.5],
-  "business_type": "car_wash" }
-
-// Response — LaunderingRisk
-{ "risk_score": 80.0, "anomaly_detected": true,
-  "suspicious_patterns": ["Structuring pattern — identical amounts",
-                          "High-frequency transactions"],
-  "recommendation": "Reduce transaction sizes" }
-```
-</details>
-
-#### Calling it directly
-
-```bash
-curl -s -X POST http://localhost:8000/ml/threat/analyze \
-  -H 'Content-Type: application/json' \
-  -d '{"empire_id":1,"heat_level":80,"flagged_transactions":10,"batch_yield":600,"territory_count":6,"days_active":200}'
-```
-
-### 10.3 Web — Next.js
-
-#### Route map
-
-```mermaid
-flowchart LR
-    LAND["/<br/>Landing"] --> LOGIN["/login<br/>I AM THE ONE WHO KNOCKS"]
-    LAND --> REG["/register<br/>SAY MY NAME"]
-    REG -->|"201 then redirect"| LOGIN
-    LOGIN -->|"store JWT in localStorage"| DASH["/dashboard<br/>Empire overview"]
-    DASH --> COOK["/dashboard/empire<br/>Cook Lab"]
-    DASH --> LAUN["/dashboard/launder<br/>Los Pollos laundering"]
-    DASH --> DEA["/dashboard/dea<br/>Operation Heisenberg"]
-    DASH --> SAUL["/dashboard/legal<br/>Call Saul"]
-    DASH -->|"LOGOUT clears token"| LOGIN
-```
-
-| Route | Backend calls | What it shows |
-|---|---|---|
-| `/` | — | Cinematic landing page, **ENTER** / **NEW IDENTITY** buttons. The "99.1 % purity / $47M laundered / 0 convictions" stats are decorative. |
-| `/login` | `POST /auth/login` | Email + password; Enter key submits; stores `token` in `localStorage`. |
-| `/register` | `POST /auth/register` | Username, alias, email, password; redirects to `/login`. |
-| `/dashboard` | `GET /game/state` | Purity, dirty money, clean money, DEA heat tiles; yield and territory cards; navigation grid. Redirects to `/login` if no token or on failure. |
-| `/dashboard/empire` | `GET /empire`, `POST /empire/cook` | Effort slider (1–10) with live projections for yield, heat, and earnings. |
-| `/dashboard/launder` | `GET /transactions`, `POST /launder` | Amount + business ID form, 75 % preview, scrolling ledger with red `FLAGGED` badges. |
-| `/dashboard/dea` | `GET /dea/threat` | 96-px threat score, risk badge, lead agent, evidence count, animated gauge, advice banner. |
-| `/dashboard/legal` | `POST /legal/consult` | Charge / evidence / situation form → Saul's reply panel. |
-
-#### API client (`app/lib/api.ts`)
-
-An Axios instance with `baseURL = NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1"` and a request interceptor that attaches `Authorization: Bearer <localStorage.token>` to every call.
-
-#### Design system ("dark ops command center")
-
-CSS variables in `app/globals.css`:
-
-| Token | Value | Use |
-|---|---|---|
-| `--void` / `--black` / `--panel` | `#060606` / `#0a0a0a` / `#111111` | Backgrounds |
-| `--border` / `--border-hot` | `#1e1e1e` / `#2a2a2a` | Dividers |
-| `--gold` / `--gold-dim` / `--gold-glow` | `#c8a84b` / `#8a6f2e` / `#e8c56a` | Primary accent |
-| `--red` / `--red-dim` | `#c0392b` / `#7a1f15` | Danger, DEA, dirty money |
-| `--blue` | `#2980b9` | Purity ("blue sky") |
-| `--green` / `--green-bright` | `#1a7a3a` / `#27ae60` | Clean money, success |
-| `--text` / `--text-dim` / `--text-muted` | `#e8e4d8` / `#7a7570` / `#3a3530` | Typography |
-
-Fonts (Google Fonts): **Bebas Neue** (headings), **Share Tech Mono** (labels, data), **Barlow** (body).
-
-#### Notes for contributors
-
-- `web/AGENTS.md` (imported by `CLAUDE.md`) warns that this Next.js version has breaking changes and instructs readers to consult `node_modules/next/dist/docs/` before writing Next-specific code.
-- Pages are client components that style themselves inline; there is not yet a shared component library.
-- Only `/dashboard` guards for a missing token; the sub-pages rely on the API returning errors.
-
-### 10.4 Mobile — Flutter
-
-#### Navigation & state
-
-```mermaid
-flowchart TB
-    subgraph Providers["MultiProvider (main.dart)"]
-        AP["AuthProvider<br/>isLoggedIn, login(), logout()"]
-        EP["EmpireProvider<br/>empire, threat, loadState(), cook()"]
-    end
-    API["ApiService<br/>static get/post + token headers<br/>baseUrl http://10.0.2.2:8080/api/v1"]
-    SP[("SharedPreferences<br/>key: token")]
-
-    SPLASH["SplashScreen<br/>2 s delay, check token"] -->|"token present"| DASH["DashboardScreen"]
-    SPLASH -->|"no token"| LOGIN["LoginScreen<br/>I AM THE DANGER"]
-    LOGIN -->|"login ok"| DASH
-    DASH --> COOK["EmpireScreen<br/>The Cook Lab"]
-    DASH --> DEA["DEAScreen<br/>Operation Heisenberg"]
-    DASH --> SAUL["LegalScreen<br/>Better Call Saul"]
-
-    AP --> API
-    EP --> API
-    API --> SP
-    LOGIN -.-> AP
-    DASH -.-> EP
-    COOK -.-> EP
-    DEA -.-> EP
-    SAUL --> API
-```
-
-| Screen | Behavior |
-|---|---|
-| **Splash** | Shows the HEISENBERG / OS wordmark for 2 s, reads `token` from SharedPreferences, routes to Dashboard or Login. |
-| **Login** | Email/password → `AuthProvider.login`; on failure shows *"Wrong credentials. No half measures."* |
-| **Dashboard** | Calls `EmpireProvider.loadState()` (`GET /game/state`); 2×2 `StatCard` grid (Purity, Dirty, Clean, DEA Heat) and navigation tiles. |
-| **Cook Lab** | Effort slider (1–10, 9 divisions) → `EmpireProvider.cook(effort)`. |
-| **DEA Status** | Shows the threat score/agent/evidence cached in `EmpireProvider` from the last `loadState()`; does not call `/dea/threat` itself. |
-| **Legal** | Charge + evidence → `POST /legal/consult` with `player_context: "Mobile user"`. |
-
-**Theme:** black scaffold, gold `#FFD700` primary, white body text. **Package/application id:** `com.heisenbergos.mobile`.
-
-**Not yet on mobile:** registration, the laundering screen, and the transaction ledger (all available on web / via API).
-
----
-
-## 11. API Reference
-
-**Base URL:** `http://localhost:8080/api/v1`
-**Content type:** `application/json`
-**Auth:** every route except `/auth/*` requires `Authorization: Bearer <jwt>`.
-
-### 11.1 Endpoint summary
-
-| Method | Path | Auth | Body | Description |
-|---|---|:-:|---|---|
-| POST | `/auth/register` | ✗ | `username, email, password, alias?` | Create account |
-| POST | `/auth/login` | ✗ | `email, password` | Returns JWT |
-| GET | `/game/state` | ✓ | — | Empire + active DEA threat + legal cases |
-| GET | `/empire` | ✓ | — | Empire (with front businesses); creates it if absent |
-| POST | `/empire/cook` | ✓ | `effort` | Cook a batch |
-| POST | `/empire/front` | ✓ | `name, type` | Add a front business |
-| POST | `/launder` | ✓ | `amount, business_id` | Launder dirty money |
-| GET | `/transactions` | ✓ | — | Latest 50 transactions |
-| GET | `/dea/threat` | ✓ | — | Recompute, persist, and return threat |
-| POST | `/legal/consult` | ✓ | `charge, evidence?, player_context?` | Ask Saul (Claude) |
-
-### 11.2 Details & examples
-
-> Timestamps (`CreatedAt`, `UpdatedAt`, `DeletedAt`) are trimmed from the examples for readability.
-
-<details>
-<summary><b>POST /auth/register</b> — 201 / 400 / 409</summary>
-
-Validation: `username` required · `email` required + valid · `password` required, ≥ 6 chars · `alias` optional.
-
-```jsonc
-// 201
-{ "success": true, "message": "Say my name",
-  "data": { "ID": 1, "username": "walter", "email": "walt@example.com", "alias": "Heisenberg",
-            "empire": { "ID": 0, "user_id": 0, "name": "", "purity_rating": 0, "…": "zero values" } } }
-```
-`400` for validation errors, `409` for any creation error (e.g. duplicate username/email). The `empire` object is a zero-valued placeholder at registration time; the real empire is created lazily.
-</details>
-
-<details>
-<summary><b>POST /auth/login</b> — 200 / 400 / 401</summary>
-
-```jsonc
-// 200
-{ "success": true, "message": "I am the one who knocks",
-  "data": { "token": "eyJhbGciOiJIUzI1NiIs…" } }
-// 401
-{ "success": false, "message": "", "error": "invalid credentials" }   // or "user not found"
-```
-</details>
-
-<details>
-<summary><b>GET /game/state</b> — 200</summary>
-
-```jsonc
-{ "success": true, "message": "Game state loaded",
-  "data": {
-    "empire":     { "ID": 1, "name": "Empire", "purity_rating": 50, "batch_yield": 110,
-                    "dirty_money": 50000, "clean_money": 75000, "heat_level": 101,
-                    "territory_count": 0, "front_businesses": [ /* … */ ] },
-    "dea_threat": { "ID": 1, "threat_score": 54.4, "evidence_count": 1,
-                    "lead_agent": "Hank Schrader", "is_active": true },
-    "legal_cases": []
-  } }
-```
-`dea_threat` is a zero-valued object until `/dea/threat` has been called once.
-</details>
-
-<details>
-<summary><b>POST /empire/cook</b> — 200 / 400</summary>
-
-```jsonc
-// Request
-{ "effort": 7 }
-// 200 — returns the updated empire
-{ "success": true, "message": "Batch cooked",
-  "data": { "ID": 1, "purity_rating": 50, "batch_yield": 27.5,
-            "dirty_money": 26250, "heat_level": 17.5, "…": "…" } }
-```
-`effort` is `required` (zero is rejected). The UI restricts it to 1–10; the server does not enforce a range (see [§14](#14-implementation-status--known-limitations)).
-</details>
-
-<details>
-<summary><b>POST /empire/front</b> — 201 / 400 / 500</summary>
-
-```jsonc
-// Request
-{ "name": "Los Pollos Hermanos", "type": "restaurant" }
-// 201
-{ "success": true, "message": "Front business added — keep it clean",
-  "data": { "ID": 1, "empire_id": 1, "name": "Los Pollos Hermanos", "type": "restaurant",
-            "revenue": 0, "suspicion": 0, "is_active": true } }
-```
-Suggested `type` values (free text today): `restaurant`, `car_wash`, `nail_salon`, … — the ML laundering model gives `car_wash` and `nail_salon` special treatment.
-</details>
-
-<details>
-<summary><b>POST /launder</b> — 200 / 400</summary>
-
-```jsonc
-// Request
-{ "amount": 100000, "business_id": 1 }
-// 200
-{ "success": true, "message": "Money's clean, Mr. White",
-  "data": { "ID": 1, "empire_id": 1, "amount": 75000, "type": "laundered",
-            "description": "Los Pollos transfer", "business_id": 1, "flagged": true } }
-// 400
-{ "success": false, "message": "", "error": "insufficient dirty money" }
-```
-</details>
-
-<details>
-<summary><b>GET /transactions</b> — 200</summary>
-
-Returns an array of up to 50 `Transaction` objects, newest first.
-</details>
-
-<details>
-<summary><b>GET /dea/threat</b> — 200</summary>
-
-```jsonc
-{ "success": true, "message": "Stay one step ahead of Hank",
-  "data": { "ID": 1, "empire_id": 1, "threat_score": 54.4, "evidence_count": 1,
-            "lead_agent": "Hank Schrader", "is_active": true } }
-```
-Calling this endpoint **mutates state** (upserts the threat row).
-</details>
-
-<details>
-<summary><b>POST /legal/consult</b> — 200 / 400 / 500</summary>
-
-```jsonc
-// Request
-{ "charge": "Money laundering",
-  "evidence": "Bank records showing structured deposits",
-  "player_context": "Run a car wash, cash-heavy, first offense" }
-// 200
-{ "success": true, "message": "Better call Saul",
-  "data": { "advice": "<Saul's in-character reply>", "risk": "medium",
-            "defense": "See Saul's advice above" } }
-// 500
-{ "success": false, "message": "", "error": "Saul is unavailable right now" }
-```
-Requires `ANTHROPIC_API_KEY` on the backend.
-</details>
-
-### 11.3 Status code cheat-sheet
-
-| Code | When |
-|---:|---|
-| 200 / 201 | Success / created |
-| 400 | Validation or business-rule failure (bad JSON, `insufficient dirty money`, …) |
-| 401 | Missing/invalid/expired token, or bad login credentials |
-| 409 | Registration conflict |
-| 500 | Server/DB error, or Saul unavailable |
-
-### 11.4 ML service endpoints
-
-| Method | Path | Body schema | Purpose |
-|---|---|---|---|
-| POST | `/ml/threat/analyze` | `ThreatInput` | Threat probability + risk band |
-| POST | `/ml/yield/optimize` | `YieldInput` | Yield prediction + optimal effort |
-| POST | `/ml/laundering/analyze` | `TransactionPattern` | Anomaly + suspicious pattern list |
-| GET | `/health` | — | Liveness |
-| GET | `/docs` · `/redoc` · `/openapi.json` | — | Auto-generated API docs |
-
-Schemas (`app/models/schemas.py`):
-
-```python
-ThreatInput      { empire_id:int, heat_level:float, flagged_transactions:int,
-                   batch_yield:float, territory_count:int, days_active:int }
-ThreatOutput     { threat_score:float, risk_level:str, prediction:str, recommendation:str }
-YieldInput       { current_purity:float, effort_level:float, supply_quality:float, lab_capacity:float }
-YieldOutput      { predicted_yield:float, optimal_effort:float, purity_projection:float, efficiency_score:float }
-TransactionPattern { amounts:List[float], business_revenues:List[float], time_gaps:List[float], business_type:str }
-LaunderingRisk   { risk_score:float, anomaly_detected:bool, suspicious_patterns:List[str], recommendation:str }
+API=http://localhost:8180/api/v1
+
+# register and sign in (the token is also set as a cookie)
+curl -s $API/auth/register -H 'Content-Type: application/json' \
+  -d '{"username":"walter","email":"walter@example.com","password":"Say-my-name-1","alias":"Heisenberg"}'
+TOKEN=$(curl -s $API/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"walter@example.com","password":"Say-my-name-1"}' | jq -r .data.token)
+
+# the whole game in one call
+curl -s $API/game/state -H "Authorization: Bearer $TOKEN" | jq
+
+# cook at the best effort
+curl -s $API/empire/cook -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"effort": 8.33}' | jq
+
+# open a front and launder through it
+curl -s $API/empire/front -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"name":"Los Pollos","type":"restaurant"}' | jq
+curl -s $API/launder -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"amount": 10000, "business_id": 1}' | jq
 ```
 
 ---
 
-## 12. Environment Variables
+## Configuration reference
 
-### Backend — `backend/.env`
+### Backend (`backend/.env`, or the container environment)
 
-| Variable | Required | Example | Description |
-|---|:-:|---|---|
-| `DATABASE_URL` | ✅ | `postgres://postgres:password@localhost:5432/heisenberg_os` | Postgres DSN. If it is wrong the server exits on boot. |
-| `JWT_SECRET` | ✅ | *(long random string)* | HS256 signing key. **Change the sample value.** |
-| `PORT` | — | `8080` | Listen port (default `8080`). |
-| `ANTHROPIC_API_KEY` | for Saul | `sk-ant-…` | From [console.anthropic.com](https://console.anthropic.com). Without it `/legal/consult` fails. |
-| `ML_SERVICE_URL` | reserved | `http://localhost:8000` | Placeholder for the planned backend → ML integration; **not read by the code yet**. |
-
-```env
-DATABASE_URL=postgres://postgres:password@localhost:5432/heisenberg_os
-JWT_SECRET=replace-me-with-a-long-random-string
-PORT=8080
-ANTHROPIC_API_KEY=your_anthropic_api_key_here
-ML_SERVICE_URL=http://localhost:8000
-```
-
-> Generate a strong secret: `openssl rand -hex 32`.
-> The repository's `.gitignore` excludes `.env`; commit a `.env.example` with placeholder values instead.
-
-### Web — `web/.env.local`
-
-| Variable | Default | Description |
-|---|---|---|
-| `NEXT_PUBLIC_API_URL` | `http://localhost:8080/api/v1` | Backend base URL (inlined at build time). |
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `APP_ENV` | `development` | `development` or `production`. Production uses Gin's release mode and requires `COOKIE_SECURE=true`. |
+| `PORT` | `8080` | listen port |
+| `LISTEN_HOST` | all interfaces | an IP address or `localhost` |
+| `DATABASE_URL` | **required** | PostgreSQL connection URL |
+| `DATABASE_SCHEMA` | none | keeps the tables in their own schema (the integration tests use this) |
+| `JWT_SECRET` | **required** | at least 32 characters; placeholders such as `change-me` are rejected |
+| `JWT_TTL_HOURS` | `72` | token and cookie lifetime, 1 to 720 |
+| `COOKIE_SECURE` | `false` | mark the session cookie `Secure` (needs HTTPS) |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | comma-separated exact origins; no wildcards |
+| `TRUSTED_PROXIES` | none | reverse-proxy IPs whose `X-Forwarded-For` is trusted |
+| `ML_SERVICE_URL` | `http://localhost:8000` | empty disables the ML service completely |
+| `ML_API_KEY` | empty | sent as `X-API-Key`; must equal the ML service's key |
+| `ML_TIMEOUT_MS` | `1500` | 50 to 30000 |
+| `ANTHROPIC_API_KEY` | empty | without it `/legal/consult` answers 503 |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | model used for Saul |
+| `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | useful for tests or a proxy |
+| `ANTHROPIC_TIMEOUT_SEC` | `25` | 1 to 120 |
+| `RATE_LIMIT_AUTH_PER_MIN` | `10` | register and login, per client IP; `0` turns it off |
+| `RATE_LIMIT_LEGAL_PER_MIN` | `5` | Saul, per client IP |
+| `RATE_LIMIT_API_PER_MIN` | `240` | everything under `/api/v1`, per client IP |
 
 ### ML service
 
-No environment variables are required.
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ML_API_KEY` | empty | when set, every `/ml/...` request must send it as `X-API-Key` (constant-time compare). Empty disables the check, for local development only. |
+| `ALLOWED_ORIGINS` | none | only if a web page must call the service directly; the API never needs it |
 
-### Mobile
+### Docker Compose (`.env` in the repository root)
 
-No env file — the base URL is a constant in `lib/services/api_service.dart`.
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `POSTGRES_USER`, `POSTGRES_DB` | `postgres`, `heisenberg_os` | database account and name |
+| `POSTGRES_PASSWORD` | **required** | letters and digits only (it is embedded in a URL) |
+| `JWT_SECRET` | **required** | as above |
+| `ML_API_KEY` | empty | shared with the ML service |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | empty, `claude-sonnet-5-5` | enable Saul |
+| `HOS_WEB_PORT`, `HOS_API_PORT` | `3100`, `8180` | ports on the host |
+| `APP_ENV`, `COOKIE_SECURE` | `development`, `false` | see the deployment notes |
+| `RATE_LIMIT_*` | as above | passed through to the API |
 
----
+The web build argument `NEXT_PUBLIC_API_URL` and the API's `CORS_ALLOWED_ORIGINS` are derived by
+the compose file from `HOS_API_PORT` and `HOS_WEB_PORT`.
 
-## 13. Security Notes
+### Web and mobile
 
-What the project already does well:
-
-- Passwords are stored only as **bcrypt** hashes; `PasswordHash` is excluded from JSON (`json:"-"`).
-- JWTs are signed (HS256), expire after 72 h, and are required on all game routes.
-- The Anthropic key lives only on the server; clients never see it.
-- Registration enforces unique usernames/emails at the database level and validates email format and password length.
-
-Recommended hardening before any non-local deployment:
-
-| Area | Recommendation |
-|---|---|
-| JWT secret | Use a long random `JWT_SECRET`; never reuse the sample value. |
-| JWT parsing | Explicitly assert the signing method (`HS256`) inside the `jwt.Parse` keyfunc; use `jwt.WithValidMethods`. |
-| Transport | Terminate TLS in front of the API; the web client and mobile app currently use plain HTTP in dev. |
-| CORS | Replace the hard-coded `http://localhost:3000` with a configurable allow-list; restrict the ML service from `*`. |
-| Token storage | The web app keeps the JWT in `localStorage` (XSS-exposed). Consider httpOnly cookies. |
-| Input validation | Enforce numeric ranges server-side (see [§14](#14-implementation-status--known-limitations)). |
-| Rate limiting | Add limits to `/auth/*` and `/legal/consult` (the latter costs money per call). |
-| Gin mode | Run with `GIN_MODE=release`. |
-| Network access | Do not expose the ML service publicly; keep it on a private network behind the Go API. |
+| Where | Setting | Default |
+| --- | --- | --- |
+| `web/.env.local` or the Docker build argument | `NEXT_PUBLIC_API_URL` (read at **build** time) | `http://localhost:8080/api/v1` |
+| `flutter run` | `--dart-define=API_BASE_URL=...` | `http://10.0.2.2:8080/api/v1` |
 
 ---
 
-## 14. Implementation Status & Known Limitations
+## API reference
 
-An honest snapshot of the current codebase, so contributors know where to dig in.
+### Conventions
 
-### 14.1 Feature status
+- **Base URL:** `/api/v1`. The health check is `/healthz` (outside the prefix).
+- **Content type:** requests with a body must be `application/json` (otherwise `415`). Bodies are
+  limited to 1 MiB (otherwise `413`).
+- **Authentication:** an httpOnly cookie `heisenberg_token`, or `Authorization: Bearer <token>`.
+  Public routes are marked below.
+- **Envelope:** every response, success or failure, has the same shape.
 
-| Feature | Backend | ML | Web | Mobile |
-|---|:-:|:-:|:-:|:-:|
-| Register / login (JWT) | ✅ | — | ✅ | ✅ login only |
-| Empire state | ✅ | — | ✅ | ✅ |
-| Cook Lab | ✅ | 🟡 optimizer exists, not called | ✅ | ✅ |
-| Front businesses | ✅ API | — | 🟡 no UI (laundering asks for a raw business ID) | ❌ |
-| Laundering + ledger | ✅ | 🟡 detector exists, not called | ✅ | ❌ |
-| DEA threat | ✅ heuristic formula | 🟡 model exists, not called | ✅ | ✅ |
-| Saul Goodman | ✅ | — | ✅ | ✅ |
-| Legal cases (persist/track) | 🟡 table only | — | ❌ | ❌ |
-| Territories | 🟡 field only | — | 🟡 display only | ❌ |
+```json
+{ "success": true,  "message": "Batch cooked", "data": { } }
+{ "success": false, "message": "", "error": "effort must be a number from 1 to 10" }
+```
 
-✅ working · 🟡 partial/scaffolded · ❌ not implemented
+Several validation problems in one request are joined into one sentence with `; `.
 
-### 14.2 Behaviors worth knowing
+| Status | Meaning |
+| --- | --- |
+| `200`, `201` | success (201 for register and for opening a front) |
+| `400` | the request is invalid; `error` says exactly what to fix |
+| `401` | not signed in, or the token is invalid or expired |
+| `403` | the request carries a browser origin that is not allowed |
+| `404` | no such route, or no such record **of yours** |
+| `405` | the route exists but not with that method |
+| `409` | a conflict: a taken username or email, a duplicate front name |
+| `413` | body larger than 1 MiB |
+| `415` | body is not JSON |
+| `429` | rate limit hit; the `Retry-After` header says how many seconds to wait |
+| `502`, `503` | Saul (the Claude API) could not answer |
+| `500` | something unexpected; the message is generic and the details are only logged |
 
-- **ML ↔ backend are decoupled.** The Go API never calls `/ml/*`. The in-Go threat formula and the ML threat model are independent implementations.
-- **Server-side range validation is missing.** `effort` and `amount` only use `binding:"required"` (which rejects `0`). Negative values are accepted: a negative `amount` passes the funds check and would *increase* dirty money, reduce clean money, and lower heat. The UI restricts inputs, the API does not. Add `gt=0` / `min=1,max=10` binding tags.
-- **Heat is clamped in cooking but not in laundering**, so `heat_level` can exceed 100 (the threat *score* itself is capped at 100). Heat never decays over time.
-- **Purity never changes** (it stays at 50), so yield per effort point is constant (`2.5 kg × effort`).
-- **No transactional safety.** Cook and launder are read-modify-write sequences without a DB transaction or row lock; concurrent requests can race.
-- **`business_id` is not validated** against the player's front businesses, and the ledger description is always `"Los Pollos transfer"`.
-- **Front business `revenue` and `suspicion`** are stored but nothing updates them yet.
-- **Saul's `risk` and `defense` fields are placeholders**; only `advice` carries real content. The Anthropic response is parsed with unchecked type assertions (an upstream error body would panic, which Gin's recovery turns into a 500), and the HTTP client has no timeout. The model ID `claude-sonnet-4-20250514` is hard-coded.
-- **Ignored errors.** Several DB calls (`GetOrCreate`, `Create`, `Save`) discard errors, and `empire/handler.go` still contains a few unused leftover variables in `cookBatch`.
-- **The yield optimizer's objective is linear in effort**, so `optimal_effort` is always the upper bound (`100`) for positive inputs.
-- **The laundering detector** ignores `business_revenues`; its IsolationForest baseline is synthetic exponential data, not real history.
-- **The evidence graph** (`add_evidence_node`) exists in `dea_agent.py` but no endpoint exposes it.
-- **Pydantic v2 deprecation:** `threat.py` uses `data.dict()`; prefer `data.model_dump()`.
-- **Auth edge cases:** every registration error maps to HTTP 409; login distinguishes "user not found" from "invalid credentials" (user enumeration).
-- **Web:** token guard exists only on `/dashboard`; `any` types are used for API payloads.
-- **The "v2.0.1 — SECURE" label** in the dashboard header and landing-page stats are cosmetic strings.
+Records belong to a player: asking for another player's front, transaction or case answers `404`
+exactly as if it did not exist.
 
-### 14.3 Quick wins (good first issues)
+### Endpoints
 
-1. Add `.env.example` and `docker-compose.yml` to the repo (see [§15](#15-docker-suggested-setup)).
-2. Validate ranges with Gin binding tags and clamp heat in laundering.
-3. Add a `ml` client package in Go and replace the heuristic in `dea.UpdateThreat` (config via `ML_SERVICE_URL`, with the formula as fallback).
-4. Add a front-business list/selector to the web laundering page and a laundering screen on mobile.
-5. Wrap cook/launder in `db.Transaction` with `SELECT … FOR UPDATE`.
-6. Add the Android `INTERNET` permission and a configurable API base URL (`--dart-define`).
-7. Re-encode `ml-service/requirements.txt` as UTF-8 and trim it to real dependencies.
-8. Add unit tests (see [§17](#17-testing--code-quality)).
+| Method and path | Auth | What it does |
+| --- | --- | --- |
+| `POST /auth/register` | public, auth limit | create an account (201) |
+| `POST /auth/login` | public, auth limit | sign in; returns `token`, `expires_at`, `user` and sets the cookie |
+| `POST /auth/logout` | yes | clears the cookie |
+| `GET /auth/me` | yes | the signed-in player |
+| `GET /stats` | public | numbers of the whole game, cached for 30 seconds |
+| `GET /game/state` | yes | empire, DEA threat, latest legal cases and the game `rules` in one call |
+| `GET /empire` | yes | the player's empire (created on first use) |
+| `POST /empire/cook` | yes | cook a batch |
+| `GET /empire/advice?effort=5` | yes | what a planned effort would yield compared with the best one |
+| `POST /empire/territory` | yes | buy the next territory with clean money |
+| `GET /empire/front-types` | yes | the six kinds of front business |
+| `GET /empire/fronts` | yes | the player's fronts |
+| `POST /empire/front` | yes | open a front (201) |
+| `DELETE /empire/front/:id` | yes | close a front |
+| `POST /launder` | yes | launder dirty money through a front |
+| `GET /transactions` | yes | the ledger: `limit` (1 to 200, default 50), `offset`, `flagged` |
+| `GET /dea/threat` | yes | the current threat, evaluated now |
+| `GET /dea/history?limit=` | yes | the threat history, newest first (1 to 200) |
+| `GET /dea/evidence` | yes | what the DEA holds against the player |
+| `POST /legal/consult` | yes, legal limit | ask Saul; stores and returns the case |
+| `GET /legal/cases` | yes | the player's case files, newest first, paged |
+| `GET /legal/cases/:id` | yes | one case file |
+| `GET /healthz` | public | database and ML status (`ok`, `degraded` or `down`) |
+
+### Examples
+
+**Register and sign in**
+
+```http
+POST /api/v1/auth/register
+{ "username": "walter", "email": "walter@example.com", "password": "Say-my-name-1", "alias": "Heisenberg" }
+```
+
+Username: 3 to 32 characters from `a-z 0-9 _ . -` (stored in lower case). Password: 8 to 72 bytes.
+Email: at most 254 characters. Alias: at most 64 characters, optional (defaults to the username).
+
+```http
+POST /api/v1/auth/login
+{ "email": "walter@example.com", "password": "Say-my-name-1" }
+```
+```json
+{
+  "success": true,
+  "message": "I am the one who knocks",
+  "data": { "token": "eyJhbGciOi...", "expires_at": "2026-12-04T10:00:00Z",
+            "user": { "id": 1, "username": "walter", "email": "walter@example.com", "alias": "Heisenberg" } }
+}
+```
+
+**Cook**
+
+```http
+POST /api/v1/empire/cook
+{ "effort": 8 }
+```
+```json
+{
+  "success": true, "message": "Batch cooked",
+  "data": {
+    "empire": { "id": 1, "name": "Heisenberg's Empire", "dirty_money": 15600, "heat_level": 20, "purity_rating": 50.13, "...": "..." },
+    "effort": 8, "yield_gained": 10.4, "dirty_gained": 15600, "heat_added": 20, "purity_delta": 0.13
+  }
+}
+```
+
+**Launder**
+
+```http
+POST /api/v1/launder
+{ "amount": 15600, "business_id": 1 }
+```
+```json
+{
+  "success": true, "message": "Money's clean, Mr. White",
+  "data": {
+    "transaction": { "id": 1, "amount": 15600, "type": "laundered", "flagged": false, "risk_score": 0 },
+    "cleaned_amount": 11700, "fee": 3900, "suspicion_gain": 7.8, "front_closed": false,
+    "front": { "id": 1, "name": "Los Pollos", "type": "restaurant", "revenue": 11700, "suspicion": 7.8, "is_active": true },
+    "empire": { "...": "..." },
+    "analysis": { "source": "ml", "risk_score": 0, "anomaly": false, "patterns": [], "recommendation": "Patterns look normal" }
+  }
+}
+```
+
+**The game state** returns `{ empire, dea_threat, legal_cases, rules }`. `rules` is what the
+clients read instead of hard-coding anything:
+
+```json
+{ "min_effort": 1, "max_effort": 10, "optimal_effort": 8.33, "dirty_per_kg": 1500,
+  "heat_per_effort": 2.5, "heat_decay_per_hour": 6, "launder_rate": 0.75, "launder_min": 100,
+  "large_transfer": 50000, "territory_bonus": 0.05, "next_territory_cost": 25000,
+  "max_territories": 10, "max_active_fronts": 5 }
+```
+
+**Consult Saul**
+
+```http
+POST /api/v1/legal/consult
+{ "charge": "Possession with intent", "evidence": "A fingerprint on a barrel", "player_context": "No prior record" }
+```
+
+`evidence` and `player_context` are optional (up to 2,000 characters each; the charge up to 200).
+The answer is the saved case: `{ id, charge, evidence, status, severity, risk, advice, defense,
+created_at }`. `severity` is 1 to 4 for `low`, `medium`, `high`, `critical`.
 
 ---
 
-## 15. Docker (Suggested Setup)
+## ML service reference
 
-The repository does not yet contain a `docker-compose.yml`. Here is a drop-in file for the database; extend it with `backend` / `ml-service` services once Dockerfiles exist.
+The ML service is internal: only the Go API calls it. All routes except `/health` require the
+`X-API-Key` header when `ML_API_KEY` is set, and all inputs are validated with hard limits (finite
+numbers, bounded lists, bounded lengths) so a malformed request is a `422`, never a crash.
 
-<details>
-<summary><b>docker-compose.yml (PostgreSQL only)</b></summary>
+| Route | Model | Input | Output |
+| --- | --- | --- | --- |
+| `GET /health` | none | none | `status`, `message`, `version`, `auth_required` |
+| `POST /ml/threat/analyze` | logistic regression | heat, flagged transactions, batch yield, territories, days active | `threat_score` (0 to 100), `risk_level`, `prediction`, `recommendation` |
+| `POST /ml/yield/optimize` | bounded scalar minimisation (SciPy) | purity, effort, supply quality, lab capacity | `predicted_yield`, `optimal_effort`, `optimal_yield`, `purity_projection`, `efficiency_score` |
+| `POST /ml/laundering/analyze` | Isolation Forest plus rules | amounts, time gaps, business revenues, business type | `risk_score`, `anomaly_detected`, `suspicious_patterns`, `recommendation`, `revenue_ratio` |
+| `POST /ml/evidence` | NetworkX directed graph | empire id, source, weight, kind | the evidence summary (201) |
+| `GET /ml/evidence/{empire_id}` | NetworkX directed graph | empire id | `node_count`, `total_weight`, `top_sources` |
 
-```yaml
-services:
-  postgres:
-    image: postgres:15
-    container_name: heisenberg-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: heisenberg_os
-    ports:
-      - "5432:5432"
-    volumes:
-      - heisenberg_pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d heisenberg_os"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+How each model works:
 
-volumes:
-  heisenberg_pgdata:
-```
+- **Threat.** A logistic regression trained **at start-up** on synthetic data with a fixed seed,
+  so the same input always gives the same score. The labels follow a smooth curve, not a
+  threshold, so scores are graded. All learned weights are positive, which means more heat, more
+  flagged transfers, a bigger batch, more territory or more time can never lower the threat. The
+  Go API has the same curve as its heuristic, so the two agree to within a couple of points.
+- **Yield.** The yield curve `x * (1 - 0.6 * x)` is maximised with `scipy.optimize.minimize_scalar`
+  to find the best effort and compare it with the planned one.
+- **Laundering.** An Isolation Forest (contamination 0.05, fixed seed) gives a statistical baseline
+  and readable rules add the reasons: a transfer over $50,000, near-identical amounts (standard
+  deviation under $100), transfers less than an hour apart, a small business moving more than
+  $20,000, or a volume above half of the declared revenue.
+- **Evidence.** Each empire has a directed graph with one edge per evidence source pointing at the
+  empire, and more evidence from the same source adds to its weight. The store keeps at most 500
+  sources per empire (the weakest is dropped first) and 10,000 empires (the least recently used
+  is dropped first).
 
-```bash
-docker compose up -d      # start
-docker compose down       # stop (data persists in the named volume)
-docker compose down -v    # stop AND wipe the database
-```
-</details>
-
----
-
-## 16. Troubleshooting
-
-| Symptom | Likely cause | Fix |
-|---|---|---|
-| Backend exits with `Failed to connect to database` | Postgres not running or wrong `DATABASE_URL` | `docker start heisenberg-postgres`; verify the DSN in `.env`. |
-| Backend log says `No .env file found` and requests fail | `.env` missing | Create `backend/.env` ([§12](#12-environment-variables)). |
-| Every protected call returns `401 invalid token` | `JWT_SECRET` changed since the token was issued, or token expired (72 h) | Log in again. |
-| Browser shows a CORS error | Web app not served from `http://localhost:3000` | Use port 3000 or edit the allow-list in `cmd/server/main.go`. |
-| Saul says *"Saul is unavailable right now"* | Missing/invalid `ANTHROPIC_API_KEY`, no network, or API error | Set a valid key; check backend logs. |
-| Dashboard shows **DEA Heat 0 %** after cooking | Threat is computed on demand | Open **DEA Status** (calls `/dea/threat`), then return to the dashboard. |
-| Laundering returns `insufficient dirty money` | Not enough dirty money | Cook first; each effort-10 cook yields $37,500. |
-| Laundering "business ID" has no effect / unknown | No UI for fronts yet | `POST /empire/front` to create one and note its `ID`; the default in the UI is `1`. |
-| `pip install -r requirements.txt` fails | Python < 3.11 (numpy 2.x / scikit-learn 1.8) or file encoding | Use Python 3.11+; re-save the file as UTF-8. |
-| Mobile app can't reach the API on an emulator | Wrong base URL | Android emulator → `10.0.2.2`; iOS simulator → `localhost`. |
-| Mobile app can't reach the API on a real phone | Using `localhost`/`10.0.2.2` | Use your computer's LAN IP; allow port 8080 through the firewall; same network. |
-| Release APK never reaches the backend | Committed `android/app/src/main/AndroidManifest.xml` has no `INTERNET` permission (only the debug/profile manifests do) | Add `<uses-permission android:name="android.permission.INTERNET"/>` to the main manifest. |
-| `Cleartext HTTP traffic not permitted` on Android | Plain HTTP blocked on newer Android versions | Add `android:usesCleartextTraffic="true"` to `<application>` for dev, or serve the API over HTTPS. |
-| Next.js behaves differently from tutorials | Next 16 / React 19 have breaking changes | Read `web/AGENTS.md` and `node_modules/next/dist/docs/`. |
+In the Go API, flagged transfers are added to this graph with a weight of
+`min(10, max(0.1, amount / 50,000))`; if the ML service is unavailable the evidence file is built
+from the ledger instead (`source: "local"`).
 
 ---
 
-## 17. Testing & Code Quality
+## The web client
 
-Current state:
+The web client lives in [`web/`](web) (its own [README](web/README.md) has the commands and the
+testing conventions).
 
-| Area | Status |
-|---|---|
-| Backend (Go) | No test files yet |
-| ML service | No test files yet |
-| Web | ESLint configured (`npm run lint`, `eslint-config-next`) |
-| Mobile | Default `test/widget_test.dart` + `flutter_lints` (`flutter test`, `flutter analyze`) |
+| Route | What it shows |
+| --- | --- |
+| `/` | landing page with live game statistics from `GET /stats` |
+| `/login`, `/register` | sign-in and registration with the same validation rules as the server |
+| `/dashboard` | the empire at a glance, the threat, the latest cases and navigation |
+| `/dashboard/empire` | the cook lab: an effort slider that asks for advice once it settles, territories |
+| `/dashboard/fronts` | open and close fronts, with each type's suspicion factor |
+| `/dashboard/launder` | the transfer form with a live preview of the fee, the last result and the paged ledger |
+| `/dashboard/dea` | the threat gauge, the history chart with a text alternative, the evidence file |
+| `/dashboard/legal` | the consult form with character counters and the case files |
 
-Suggested starting points:
+Design notes:
 
-```bash
-# Go — table-driven tests for Cook(), LaunderMoney(), threat formula
-cd backend && go test ./...
-
-# Python — FastAPI TestClient against the three /ml endpoints
-cd ml-service && pip install pytest httpx && pytest
-
-# Web / Mobile
-cd web && npm run lint
-cd mobile && flutter analyze && flutter test
-```
-
-High-value test cases: bcrypt round-trip and JWT expiry; `Cook` math at several purities; `LaunderMoney` insufficient-funds and the $50,000 flag boundary; threat-score clamping at 100; negative-input rejection (once validation is added); ML response schema and risk-band thresholds.
-
----
-
-## 18. Git Workflow
-
-Feature-branch workflow:
-
-```
-main
-├── feat/backend-setup
-├── feat/ml-service
-├── feat/web-frontend
-└── feat/mobile
-```
-
-**Commit convention** (Conventional Commits style):
-
-```
-feat(scope): description       # new feature
-fix(scope): description        # bug fix
-chore(scope): description      # tooling, deps
-refactor(scope): description   # code change, no feature
-```
-
-<details>
-<summary><b>Commit history of the project</b></summary>
-
-```
-chore: init repo with README and .gitignore
-chore: initialize Go module for backend
-chore: scaffold backend folder structure and empty files
-feat(backend): add User, Empire, Transaction, LegalCase, DEAThreat models
-feat(backend): add GORM database init with AutoMigrate
-feat(backend): add JWT authentication middleware
-feat(backend): add shared API response helper package
-feat(backend): add auth — register, login, JWT token generation
-feat(backend): add empire — cook batch, add front business, get empire state
-feat(backend): add money laundering — launder endpoint, transaction ledger
-feat(backend): add DEA threat agent — score calculation, evidence tracking
-feat(backend): add Saul Goodman legal consultation via Anthropic API
-feat(backend): add game state aggregator and main server entry point
-chore(backend): add all Go dependencies and tidy mod files
-chore(backend): add .env.example with required environment variables
-fix(backend): add CORS middleware and FrontBusiness to AutoMigrate
-fix(backend): resolve import paths, gorm.Model ID access, dead code in handlers
-feat(ml): add Pydantic schemas for all ML endpoints
-feat(ml): add DEA threat agent — GradientBoosting classifier with evidence graph
-feat(ml): add yield optimizer — scipy minimize for optimal effort calculation
-feat(ml): add laundering detector — IsolationForest anomaly detection
-feat(ml): add FastAPI routers — threat, yield, laundering endpoints
-feat(ml): add FastAPI app entry point with CORS and router registration
-chore(web): initialize Next.js app with Tailwind, TypeScript, dependencies
-feat(web): add Axios API service with JWT interceptor
-feat(web): add landing page with Heisenberg branding
-feat(web): add login and register pages
-feat(web): add main dashboard with empire stats and navigation grid
-feat(web): add all feature pages — empire, DEA, legal, laundering
-feat(web): complete UI redesign — cinematic dark ops command center aesthetic
-chore(mobile): initialize Flutter app with http, provider, shared_preferences
-feat(mobile): add HTTP API service with token injection
-feat(mobile): add AuthProvider and EmpireProvider with ChangeNotifier
-feat(mobile): add StatCard reusable widget
-feat(mobile): add all screens — splash, login, dashboard, empire, DEA, legal
-feat(mobile): wire MultiProvider and app theme in main.dart
-chore: add docker-compose for local dev environment
-```
-</details>
+- **No token in JavaScript.** The browser keeps the session in an httpOnly cookie; the app only
+  remembers *who* is signed in. A `401` anywhere clears that and returns the player to the
+  sign-in page, and back to the page they were on afterwards. A `next` target that leaves the
+  site is never followed.
+- **Server state is a cache.** All game data goes through TanStack Query with explicit keys, so a
+  cook invalidates exactly what it changed.
+- **Accessible by default.** Forms have labels and error text, the chart has a table alternative,
+  and risk is shown as a text label, not only as a colour.
 
 ---
 
-## 19. Roadmap
+## The mobile client
+
+The mobile client lives in [`mobile/`](mobile) (see its [README](mobile/README.md)). It has the same
+features as the web client in screens built for a phone.
+
+- **Provider architecture.** `GameProvider`, `LedgerProvider`, `DeaProvider` and `LegalProvider`
+  hold the state; all of them extend a small `SafeNotifier` that ignores updates after disposal.
+  They are created again every time the player signs in or out, so one player's numbers can never
+  show up for the next.
+- **Loads never throw.** A failed refresh keeps the last numbers and shows an error with a retry
+  button; actions throw an `ApiException` whose message is safe to show.
+- **Validation mirrors the server.** The laundering and consult forms apply the same rules, and
+  the laundering limits come from the server's `rules`.
+- **Debug builds only may use plain HTTP.** Cleartext traffic is allowed in the debug manifest and
+  nowhere else, so a release build requires HTTPS.
+
+---
+
+## Security model
+
+| Concern | What is done |
+| --- | --- |
+| Secrets | none have defaults; `JWT_SECRET` must be 32 or more characters and not a known placeholder; `.env` files are git-ignored and only `*.example` templates are tracked |
+| Passwords | bcrypt, limited to 72 bytes (what bcrypt can use); never returned (`json:"-"`) |
+| Account enumeration | wrong email and wrong password give the same error, and an unknown email still pays for a bcrypt comparison so the timing is the same |
+| Tokens | HS256 only, issuer and expiry checked; other algorithms are refused; web tokens are httpOnly, SameSite Lax and `Secure` when HTTPS is configured |
+| CORS and CSRF | exact origins only (wildcards are rejected at start-up); any request with a foreign `Origin` header is refused with 403, even for simple requests; SameSite Lax cookies |
+| Abuse | per-IP rate limits (auth 10, Saul 5, API 240 per minute), 1 MiB body limit, JSON only |
+| Proxies | client IPs come straight from the connection unless `TRUSTED_PROXIES` lists the proxy, so `X-Forwarded-For` cannot be spoofed to dodge rate limits |
+| Input | every field is validated with explicit limits; names reject `<`, `>` and control characters; the ML service has hard bounds on every number and list |
+| Output | JSON only with `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a locked-down CSP and `Cache-Control: no-store`; the web server adds its own security headers |
+| Errors | internal errors are logged and answered with a generic sentence; provider (Claude) errors are never forwarded |
+| Authorisation | every query is scoped to the signed-in player's empire; another player's record is a plain 404 |
+| Containers | non-root users in all three images, internal networks for the database and the ML service, the database is not published to the host |
+| ML service | a shared secret compared in constant time; never exposed to clients |
+
+What is **not** covered (see the limits section): there is no email verification, no password
+reset, no refresh tokens and no server-side token revocation. Logging out clears the cookie, but
+a token that was copied stays valid until it expires.
+
+---
+
+## Testing and quality
+
+| Suite | Tool | Count | What it covers |
+| --- | --- | --- | --- |
+| Backend | `go test` against a real PostgreSQL schema | 13 packages | rules, handlers, middleware, concurrency, a whole player journey through the router |
+| ML service | pytest | 117 tests | models, validation limits, API key, evidence store |
+| Web | Vitest, Testing Library | 315 tests in 24 files | forms, every page, the API client, helpers, the chart series |
+| Mobile | `flutter test` | 217 tests | models, providers, validators, API client, widget smoke tests |
+| Smoke test | `scripts/smoke-test.ps1` | 23 checks | a short game against the running Docker stack, including that the API really uses the ML service |
+
+Run everything with one command:
+
+```powershell
+./scripts/verify-all.ps1                  # backend, ML, web, mobile
+./scripts/verify-all.ps1 -WithStack       # ...and the Docker stack with the smoke test
+./scripts/verify-all.ps1 -Only web,mobile -SkipBuild
+```
+
+A suite whose tool is not installed is skipped with the reason instead of failing, and the
+exit code is 1 only when something failed. The backend database tests need `TEST_DATABASE_URL`
+(the script falls back to `DATABASE_URL` from `backend/.env`); they work in a private schema and
+never touch your real tables.
+
+The code is also held to: `go vet`, ESLint with `eslint-config-next`, `tsc --noEmit`, and
+`flutter analyze` with zero findings (information-level ones fail the build too).
+
+---
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request.
 
 ```mermaid
-timeline
-    title Heisenberg OS roadmap
-    Phase 1 - Foundation (done) : Go API with JWT auth : Cook, launder, DEA, Saul : FastAPI ML service : Next.js and Flutter clients
-    Phase 2 - Multiplayer : WebSocket live empire updates : Multiplayer DEA mode (one player is Hank) : Leaderboard of biggest empires before capture
-    Phase 3 - Advanced ML : Go backend calls FastAPI directly : Reinforcement-learning DEA agent : NLP wire-tap on player chat
-    Phase 4 - Game depth : Territory map and control zones : Supplier and distributor graph : Seasons with new mechanics : Mobile push alerts for DEA
+flowchart LR
+    Push["push or pull request"] --> B["Backend<br/>go vet, go test -race<br/>PostgreSQL 16 service"]
+    Push --> M["ML service<br/>pytest"]
+    Push --> W["Web<br/>lint, typecheck, test, build"]
+    Push --> Mo["Mobile<br/>Flutter 3.47.5<br/>analyze, test"]
+    B --> S
+    M --> S
+    W --> S
+    S["Docker stack<br/>build all images, start with health checks,<br/>smoke test with ML required, always stop"]
 ```
 
-### Phase 2 — Multiplayer
-- [ ] WebSocket support for real-time empire updates
-- [ ] Multiplayer DEA mode — one player is Hank, others run the empire
-- [ ] Leaderboard — biggest empire before getting caught
-
-### Phase 3 — Advanced ML
-- [ ] Wire the Go backend to call the FastAPI ML endpoints directly (`ML_SERVICE_URL`)
-- [ ] Reinforcement-learning DEA agent that adapts to player patterns
-- [ ] NLP-based wire-tap system — analyze player chat for suspicious keywords
-
-### Phase 4 — Game Depth
-- [ ] Territory map with visual control zones
-- [ ] Supplier/distributor relationship graph
-- [ ] Season system — each season introduces new mechanics
-- [ ] Mobile push notifications for DEA alerts
-
-### Engineering backlog (from [§14](#14-implementation-status--known-limitations))
-- [ ] Server-side input validation & heat clamping
-- [ ] DB transactions for cook/launder
-- [ ] Persist and surface `legal_cases`
-- [ ] Front-business management UI (web + mobile) and laundering on mobile
-- [ ] Test suites for Go, Python, web, and mobile
-- [ ] Dockerfiles + full `docker-compose.yml`
-- [ ] CI (lint, test, build) on pull requests
+The final job only runs when the first three pass. Flutter is pinned: the floating `stable`
+channel moves on, and newer releases deprecate `package:flutter/material.dart`, which turns
+every screen into an analyzer finding.
 
 ---
 
-## 20. License & Disclaimer
+## Deployment notes
 
-This project is for **educational and portfolio purposes only**. No real criminal activity is endorsed, facilitated, or simulated in a harmful way. All game mechanics are fictional abstractions of real-world systems, and all numbers, formulas, and "detection" models are toy implementations — they are **not** real financial-crime or law-enforcement tooling.
+The Compose file is built for local use over plain HTTP. To run it for real:
 
-*Breaking Bad* and *Better Call Saul* are properties of their respective owners; this project is an unaffiliated fan-inspired homage.
+1. **Put HTTPS in front of the API and the web client** (a reverse proxy such as Caddy or nginx).
+2. Set `APP_ENV=production` and `COOKIE_SECURE=true`. The API refuses to start in production
+   without a secure cookie.
+3. Set `CORS_ALLOWED_ORIGINS` to the exact public address of the web client, for example
+   `https://game.example.com`.
+4. Set `TRUSTED_PROXIES` to your proxy's IP so rate limiting sees real client addresses.
+5. Rebuild the web image with `NEXT_PUBLIC_API_URL` pointing at the public API address; it is
+   written into the JavaScript at build time.
+6. Use long random values for `JWT_SECRET`, `POSTGRES_PASSWORD` and `ML_API_KEY`, and keep them
+   out of version control.
+7. Back up the `hos-pgdata` volume. Migrations are additive and run at start-up.
+8. Use `GET /healthz` for the container or load balancer health check: `ok` is healthy,
+   `degraded` means the ML service is down but the game works, `down` means the database is
+   unreachable (HTTP 503).
+
+The rate limiter and the ML evidence graph are held in memory, so run **one** API instance and
+one ML instance unless you move those to shared storage (see the limits section).
 
 ---
 
-<div align="center">
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| The API exits at start with a list of problems | by design: it reports every configuration problem at once. Fix each line (usually `JWT_SECRET` or `DATABASE_URL`). |
+| `failed to connect to the docker API` | Docker Desktop is not running. Start it and run the command again. |
+| Browser calls fail with a CORS error or 403 | the web address is not in `CORS_ALLOWED_ORIGINS`. With Compose it is derived from `HOS_WEB_PORT`; for local development it must include `http://localhost:3000`. |
+| The web client talks to the wrong API | `NEXT_PUBLIC_API_URL` is baked in at build time. Rebuild (`docker compose up -d --build`) after changing it. |
+| Sign-in works but the next request is a 401 in production | `COOKIE_SECURE=true` needs HTTPS end to end; over plain HTTP the browser drops the cookie. |
+| The phone cannot reach the API | use the computer's Wi-Fi address (not `localhost`), allow the port in the firewall, and remember plain HTTP only works in debug builds. The emulator reaches the host as `10.0.2.2`. |
+| Answers say `source: "local"` or `"heuristic"` | the ML service is off, down or has a different `ML_API_KEY`. The game still works; check `GET /healthz` (`ml` field) and the `hos-ml` log. |
+| Saul answers 503 | no `ANTHROPIC_API_KEY` is set. 502 means the Claude API did not answer; the details are in the API log. |
+| 429 while testing | the per-IP limits (10 auth requests a minute, 5 Saul consultations). Set the matching `RATE_LIMIT_*` to `0` for local load tests. |
+| `go test` skips or fails the database tests | set `TEST_DATABASE_URL` to a reachable PostgreSQL. The tests use their own schema. |
+| `flutter analyze` complains about `material.dart` being deprecated | you are on a newer Flutter than 3.47.5. Use the pinned version, or migrate to `package:material_ui` as a separate change. |
+
+---
+
+## Design decisions and known limits
+
+**Decisions**
+
+- *Why a separate ML service?* The models need a Python scientific stack, and keeping them behind
+  a narrow HTTP interface means the game does not depend on it: the API has the same maths built
+  in and treats the service as an optional upgrade.
+- *Why lock one row per player?* It is simple, correct, and cheap at this scale. Every money
+  movement is serialised per player without any global lock.
+- *Why is the server the only owner of the rules?* So three clients can never disagree, and a
+  rule change needs no client release.
+- *Why a logistic regression for the threat model?* The training labels follow a logistic curve,
+  and a linear model stays accurate at the corners of the input space (maximum heat, no
+  territory, a brand-new empire) where real players live. A tree ensemble was less accurate
+  there. Positive weights also guarantee monotonic behaviour.
+- *Why additive migrations only?* They are safe to run on every start. A migration tool would be
+  the next step once the schema needs destructive changes.
+
+**Known limits**
+
+- The rate limiter is in memory and per process, and so is the ML evidence graph; a restart of the
+  ML service forgets the graph (the API then rebuilds the evidence file from the ledger).
+- ML models are trained on synthetic data at start-up, not on real player behaviour.
+- JWTs are stateless: there is no server-side revocation, refresh token or "sign out everywhere".
+- There is no email verification or password reset.
+- The game is single-player: players do not interact with each other.
+- The web and mobile clients are not translated; all text is English.
+- Money is stored as `float64` and rounded to cents; fine for a game, not for a bank.
+
+---
+
+## Project history
+
+The project began as a feature-by-feature build (the original README listed every commit). The
+`fix/resolve-all-issues` branch then rebuilt it phase by phase, each one tested before it was
+committed. [`CHANGELOG.md`](CHANGELOG.md) lists every breaking API change.
+
+| Phase | Result |
+| --- | --- |
+| 1 | Safety net and project init |
+| 2 | ML service overhaul: models, validation, API key, 117 tests |
+| 3 | Backend foundation: config, database, middleware, response envelope |
+| 4 | Empire engine: cook lab, territories, fronts, advice |
+| 5 | Laundering: transfers, analysis, ledger |
+| 6 | DEA threat, game state and public statistics |
+| 7 | Legal: Saul and the case files |
+| 8 | Integration tests of the whole API |
+| 9 | Web foundation: API client, queries, store, shared components |
+| 10 | Web: sign-in, registration, dashboard |
+| 11 | Web: Empire, Fronts, Launder, DEA and Legal pages |
+| 12 | Mobile foundation: API client, sign-in, helpers |
+| 13 | Mobile features: providers, dashboard, cook lab, fronts, launder, DEA, Saul |
+| 14 | Docker Compose stack, web image, CI workflow, smoke test |
+| 15 | Changelog, READMEs, the verify-all script and cleanups |
+
+---
+
+## Roadmap
+
+Ideas that fit the current design, roughly in order of value:
+
+- **Multiplayer.** A leaderboard first (the public statistics already aggregate the whole
+  game), then rival empires that can compete for territory.
+- **Shared infrastructure.** Move the rate limiter and the evidence graph to Redis so the API and
+  the ML service can run in several instances.
+- **Real training data.** Log anonymised game states and retrain the threat model on them.
+- **Token hygiene.** Refresh tokens, revocation and password reset.
+- **Game depth.** Random events, distribution routes, an item and upgrade tree, and a
+  Saul-assisted way to dismiss open cases.
+- **Flutter upgrade.** Move to `package:material_ui` together with a Flutter upgrade.
+- **Observability.** Structured logs, metrics and tracing across the API and the ML service.
+
+---
+
+## Contributing and license
+
+- Work on a branch and keep each change small. Commit messages in this repository start with a
+  short summary (`Phase 14: Docker Compose stack ...`, `CI: pin Flutter to ...`); older commits
+  used Conventional Commits (`feat(scope): ...`, `fix(scope): ...`).
+- Before opening a pull request run `./scripts/verify-all.ps1` (add `-WithStack` if you touched
+  anything that runs in Docker). CI runs the same checks.
+- Keep the rules on the server, keep error messages readable, and add a test for every bug fixed.
+- A breaking API change needs an entry in [`CHANGELOG.md`](CHANGELOG.md).
+
+### Disclaimer
+
+This project is for **educational and portfolio purposes only**. No real criminal activity is
+endorsed, facilitated, or simulated in a harmful way. All game mechanics are fictional
+abstractions of real-world systems, and all numbers, formulas and "detection" models are toy
+implementations: they are **not** real financial-crime or law-enforcement tooling.
+
+*Breaking Bad* and *Better Call Saul* are properties of their respective owners; this project is
+an unaffiliated fan-inspired homage.
+
+### License
+
+No license has been chosen yet, so by default all rights are reserved. Add a `LICENSE` file to say
+how others may use the code.
+
+---
 
 *"I am not in danger, Skyler. I am the danger."*
-
-</div>
