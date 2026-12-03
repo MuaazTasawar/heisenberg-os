@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A line of text above a form: what went wrong (red) or what the player should know (gold).
 class FormMessage extends StatelessWidget {

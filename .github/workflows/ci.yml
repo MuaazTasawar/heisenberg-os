@@ -80,20 +80,29 @@ jobs:
       - run: npm run build
 
   mobile:
-    name: Mobile (Flutter)
+    name: Mobile (Flutter ${{ matrix.label }})
     runs-on: ubuntu-latest
+    # The pinned version must pass. The latest stable release is informational: when a new
+    # Flutter release breaks something it shows up here without blocking an unrelated change.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: 3.47.5
+            flutter-version: 3.47.5
+            experimental: false
+          - label: latest stable
+            flutter-version: any
+            experimental: true
     defaults:
       run:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
-      # Pinned to the version the app is developed and checked with. The floating stable channel
-      # moves on (3.50 deprecates package:flutter/material.dart in favour of package:material_ui,
-      # and `flutter analyze` fails on that). Move to it together with that migration, not by
-      # accident. The pubspec needs Dart 3.10.7 or newer, which 3.38.3 does not have.
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.47.5
+          flutter-version: ${{ matrix.flutter-version }}
           channel: stable
           cache: true
       - run: flutter pub get

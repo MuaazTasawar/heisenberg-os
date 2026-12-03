@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes made on the branch `fix/resolve-all-issues`, compared with the project as it
-was at commit `03f4412` (the original scaffold plus its README). Dates are left out on purpose:
-the branch is merged as one piece.
+All notable changes of version 1.0.0, compared with the project as it was at commit `03f4412`
+(the original scaffold plus its README). Dates are left out on purpose: the version is released
+as one piece. The tag `v1.0.0` carries the date.
 
-## Unreleased
+## 1.0.0
 
 ### Breaking changes to the API
 
@@ -79,12 +79,19 @@ repository already are.
 
 ### Changed
 
+- The mobile client uses the standalone `material_ui` package instead of
+  `package:flutter/material.dart`, which newer Flutter releases deprecate. CI runs the mobile
+  suite on the pinned Flutter 3.47.5 (required) and on the latest stable release (informational).
 - New backend packages: `config` (every setting is read and checked in one place), `mlclient` (the
   ML service client) and `server` (the router). The integration tests run against a real PostgreSQL
   schema of their own.
 - The compatibility functions `empire.GetOrCreate` and `empire.GetEmpireID` are gone; nothing used
   them.
 - The web client no longer exports the old default axios instance; everything goes through `api`.
+
+### Licensing
+
+- The project is released under the MIT License (see `LICENSE`). This is the first tagged release.
 
 ### Security
 

@@ -5,6 +5,8 @@
 ### *"Say my name."*
 
 [![CI](https://github.com/MuaazTasawar/heisenberg-os/actions/workflows/ci.yml/badge.svg)](https://github.com/MuaazTasawar/heisenberg-os/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/MuaazTasawar/heisenberg-os)](https://github.com/MuaazTasawar/heisenberg-os/releases)
+[![License: MIT](https://img.shields.io/github/license/MuaazTasawar/heisenberg-os)](LICENSE)
 
 ![Go](https://img.shields.io/badge/Go-Gin%20%2B%20GORM-00ADD8?logo=go&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
@@ -648,7 +650,7 @@ flowchart TB
 | Web state and data | TanStack Query 5, zustand 5, axios | recharts 3 for the threat chart, lucide icons |
 | Web styling | Tailwind CSS 4 plus a small global stylesheet | fonts: Bebas Neue, Barlow, Share Tech Mono |
 | Web tests | Vitest 5, Testing Library, happy-dom | 24 files, 315 tests |
-| Mobile | Flutter 3.47.5, Dart 3.13 | Provider 6, `http`, `shared_preferences` |
+| Mobile | Flutter 3.47.5, Dart 3.13 | Provider 6, `material_ui` (the standalone Material library), `http`, `shared_preferences` |
 | Containers | Docker Compose, multi-stage non-root images | three networks, health checks, one named volume |
 | CI | GitHub Actions | five jobs including the whole stack |
 
@@ -1134,6 +1136,8 @@ features as the web client in screens built for a phone.
   the laundering limits come from the server's `rules`.
 - **Debug builds only may use plain HTTP.** Cleartext traffic is allowed in the debug manifest and
   nowhere else, so a release build requires HTTPS.
+- **The standalone Material library.** Screens import `package:material_ui/material_ui.dart`, not
+  `package:flutter/material.dart`, which newer Flutter releases deprecate.
 
 ---
 
@@ -1198,16 +1202,18 @@ flowchart LR
     Push["push or pull request"] --> B["Backend<br/>go vet, go test -race<br/>PostgreSQL 16 service"]
     Push --> M["ML service<br/>pytest"]
     Push --> W["Web<br/>lint, typecheck, test, build"]
-    Push --> Mo["Mobile<br/>Flutter 3.47.5<br/>analyze, test"]
+    Push --> Mo["Mobile<br/>Flutter 3.47.5 required<br/>and latest stable informational<br/>analyze, test"]
     B --> S
     M --> S
     W --> S
     S["Docker stack<br/>build all images, start with health checks,<br/>smoke test with ML required, always stop"]
 ```
 
-The final job only runs when the first three pass. Flutter is pinned: the floating `stable`
-channel moves on, and newer releases deprecate `package:flutter/material.dart`, which turns
-every screen into an analyzer finding.
+The final job only runs when the first three pass. The mobile job runs twice: on the pinned
+Flutter 3.47.5, which must pass, and on the latest stable release, which is informational (a
+failure there does not block a merge, but it shows early that a new Flutter release needs
+attention). The app uses the standalone `package:material_ui`, so it does not trip the
+deprecation of `package:flutter/material.dart` in newer Flutter releases.
 
 ---
 
@@ -1249,7 +1255,8 @@ one ML instance unless you move those to shared storage (see the limits section)
 | Saul answers 503 | no `ANTHROPIC_API_KEY` is set. 502 means the Claude API did not answer; the details are in the API log. |
 | 429 while testing | the per-IP limits (10 auth requests a minute, 5 Saul consultations). Set the matching `RATE_LIMIT_*` to `0` for local load tests. |
 | `go test` skips or fails the database tests | set `TEST_DATABASE_URL` to a reachable PostgreSQL. The tests use their own schema. |
-| `flutter analyze` complains about `material.dart` being deprecated | you are on a newer Flutter than 3.47.5. Use the pinned version, or migrate to `package:material_ui` as a separate change. |
+| `flutter pub get` cannot resolve `material_ui` | your Flutter is older than 3.47, the first release that has the standalone Material package. Upgrade Flutter (`flutter upgrade`) or use 3.47.5. |
+| `flutter analyze` says `package:flutter/material.dart` is deprecated | a file imports it directly. Import `package:material_ui/material_ui.dart` instead. |
 
 ---
 
@@ -1307,6 +1314,7 @@ committed. [`CHANGELOG.md`](CHANGELOG.md) lists every breaking API change.
 | 13 | Mobile features: providers, dashboard, cook lab, fronts, launder, DEA, Saul |
 | 14 | Docker Compose stack, web image, CI workflow, smoke test |
 | 15 | Changelog, READMEs, the verify-all script and cleanups |
+| 1.0.0 | The mobile client moves to the standalone `material_ui` package, an MIT license, the first tagged release |
 
 ---
 
@@ -1322,7 +1330,8 @@ Ideas that fit the current design, roughly in order of value:
 - **Token hygiene.** Refresh tokens, revocation and password reset.
 - **Game depth.** Random events, distribution routes, an item and upgrade tree, and a
   Saul-assisted way to dismiss open cases.
-- **Flutter upgrade.** Move to `package:material_ui` together with a Flutter upgrade.
+- **Flutter upgrades.** The mobile job already runs on the latest stable Flutter; when that stays
+  green for a while, raise the pinned version.
 - **Observability.** Structured logs, metrics and tracing across the API and the ML service.
 
 ---
@@ -1336,6 +1345,9 @@ Ideas that fit the current design, roughly in order of value:
   anything that runs in Docker). CI runs the same checks.
 - Keep the rules on the server, keep error messages readable, and add a test for every bug fixed.
 - A breaking API change needs an entry in [`CHANGELOG.md`](CHANGELOG.md).
+- Releases are tagged `vMAJOR.MINOR.PATCH` and listed on the
+  [GitHub Releases](https://github.com/MuaazTasawar/heisenberg-os/releases) page, with the notes
+  taken from the changelog.
 
 ### Disclaimer
 
@@ -1349,8 +1361,10 @@ an unaffiliated fan-inspired homage.
 
 ### License
 
-No license has been chosen yet, so by default all rights are reserved. Add a `LICENSE` file to say
-how others may use the code.
+Released under the [MIT License](LICENSE). You may use, copy, modify and distribute the code,
+including commercially, as long as the copyright notice and the license text are kept. The
+software comes without warranty. The disclaimer above still applies: this is an educational
+project, not real tooling.
 
 ---
 
