@@ -6,12 +6,12 @@ and the sign-in token is kept with `shared_preferences`.
 
 ## Requirements
 
-- Flutter 3.47.5 (it ships Dart 3.13; `sdk: ^3.10.7` in `pubspec.yaml`). The app is developed,
-  tested and checked in CI with this version.
-  Newer releases (3.50 is the current stable as this is written) deprecate
-  `package:flutter/material.dart` in favour of `package:material_ui/material_ui.dart`, and
-  `flutter analyze` reports it on every screen. Moving to them means changing those imports and
-  adding that package, so do it as a step of its own.
+- Flutter 3.47.5 (it ships Dart 3.13; `sdk: ^3.10.7` in `pubspec.yaml`). The app is developed and
+  checked in CI with this version, and CI also tries the latest stable release.
+  The UI comes from the standalone `material_ui` package (Flutter's Material library moved out of
+  the SDK in 3.47), so every file imports `package:material_ui/material_ui.dart`. Do not import
+  `package:flutter/material.dart`: newer Flutter releases deprecate it and `flutter analyze`
+  reports it.
 - Android Studio and an emulator, or a phone with USB debugging
 - The API running (see the root `README.md`)
 
