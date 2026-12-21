@@ -12,7 +12,7 @@ enum AuthStatus {
 
 /// The signed-in player, as the API describes them.
 class SessionUser {
-  const SessionUser({required this.username, required this.email, required this.alias});
+  const SessionUser({required this.username, required this.email, required this.alias, this.leaderboardHidden = false});
 
   factory SessionUser.fromJson(Map<String, dynamic> json) {
     String text(String key) {
@@ -20,12 +20,20 @@ class SessionUser {
       return value is String ? value : '';
     }
 
-    return SessionUser(username: text('username'), email: text('email'), alias: text('alias'));
+    return SessionUser(
+      username: text('username'),
+      email: text('email'),
+      alias: text('alias'),
+      leaderboardHidden: json['leaderboard_hidden'] == true,
+    );
   }
 
   final String username;
   final String email;
   final String alias;
+
+  /// Kept off the public leaderboard.
+  final bool leaderboardHidden;
 
   /// The name to greet the player with.
   String get displayName => alias.isNotEmpty ? alias : username;
@@ -113,6 +121,29 @@ class AuthProvider extends ChangeNotifier {
     }
     await _api.clearToken();
     _become(AuthStatus.anonymous, null);
+  }
+
+  /// Asks for a password reset link by email. The server answers the same whether or not the
+  /// address has an account. Throws [ApiException] when it cannot (no mail server, say).
+  Future<void> requestPasswordReset(String email) async {
+    await _api.post('/auth/password-reset', <String, String>{'email': email.trim().toLowerCase()});
+  }
+
+  /// Shows or hides the player on the public leaderboard.
+  Future<void> setLeaderboardHidden(bool hidden) async {
+    final data = await _api.patch('/auth/me', <String, Object>{'leaderboard_hidden': hidden});
+    _become(AuthStatus.authenticated, SessionUser.fromJson(dataMap(data)));
+  }
+
+  /// Deletes the account and everything in it. Throws [ApiException] (403 for a wrong password)
+  /// and keeps the session when the server refuses.
+  Future<void> deleteAccount(String password) async {
+    await _api.delete('/auth/account', <String, String>{'password': password});
+    await _api.clearToken();
+    _notice = 'Your account and everything in it was deleted.';
+    _status = AuthStatus.anonymous;
+    _user = null;
+    notifyListeners();
   }
 
   /// Forgets the saved session without asking the server (for when it cannot be reached).

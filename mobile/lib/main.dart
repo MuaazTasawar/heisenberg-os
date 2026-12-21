@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/dea_provider.dart';
 import 'providers/game_provider.dart';
+import 'providers/leaderboard_provider.dart';
 import 'providers/ledger_provider.dart';
 import 'providers/legal_provider.dart';
 import 'screens/auth_gate.dart';
@@ -53,6 +54,7 @@ class _SessionScope extends StatelessWidget {
         ChangeNotifierProvider<GameProvider>(create: (_) => GameProvider(api)),
         ChangeNotifierProvider<LedgerProvider>(create: (_) => LedgerProvider(api)),
         ChangeNotifierProvider<DeaProvider>(create: (_) => DeaProvider(api)),
+        ChangeNotifierProvider<LeaderboardProvider>(create: (_) => LeaderboardProvider(api)),
         ChangeNotifierProvider<LegalProvider>(create: (_) => LegalProvider(api)),
       ],
       child: child,

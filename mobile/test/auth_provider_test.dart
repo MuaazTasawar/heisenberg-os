@@ -322,4 +322,62 @@ void main() {
       expect(setup.api.onUnauthorized, isNull);
     });
   });
+
+  group('account', () {
+    Future<http.Response> accountServer(http.Request request) async {
+      switch ('${request.method} ${request.url.path}') {
+        case 'POST /api/v1/auth/password-reset':
+          return reply(ok(null), status: 202);
+        case 'PATCH /api/v1/auth/me':
+          final hidden = (jsonDecode(request.body) as Map<String, dynamic>)['leaderboard_hidden'];
+          return reply(ok(<String, Object?>{...walter, 'leaderboard_hidden': hidden}));
+        case 'DELETE /api/v1/auth/account':
+          final password = (jsonDecode(request.body) as Map<String, dynamic>)['password'];
+          if (password != 'iamthedanger') return reply(failure('the password is wrong'), status: 403);
+          return reply(ok(null));
+      }
+      return signInServer(request);
+    }
+
+    test('asks for a reset link with the address cleaned up', () async {
+      final setup = Setup(accountServer);
+      await setup.auth.requestPasswordReset('  Walt@Example.com ');
+      expect(setup.routes, <String>['POST /api/v1/auth/password-reset']);
+      expect(jsonDecode(setup.requests.single.body), <String, Object?>{'email': 'walt@example.com'});
+    });
+
+    test('a server without mail says so', () async {
+      final setup = Setup((request) async => reply(failure('password reset by email is not available on this server'), status: 503));
+      await expectLater(setup.auth.requestPasswordReset('walt@example.com'), throwsA(isA<ApiException>()));
+    });
+
+    test('hides the player from the leaderboard', () async {
+      final setup = Setup(accountServer, token: 'jwt-1');
+      await setup.auth.restore();
+      expect(setup.auth.user?.leaderboardHidden, isFalse);
+      await setup.auth.setLeaderboardHidden(true);
+      expect(setup.auth.user?.leaderboardHidden, isTrue);
+      expect(setup.requests.last.method, 'PATCH');
+    });
+
+    test('deleting the account forgets the session and says why', () async {
+      final setup = Setup(accountServer, token: 'jwt-1');
+      await setup.auth.restore();
+      await setup.auth.deleteAccount('iamthedanger');
+
+      expect(setup.auth.status, AuthStatus.anonymous);
+      expect(setup.auth.notice, 'Your account and everything in it was deleted.');
+      expect(await setup.tokens.read(), isNull);
+      expect(setup.requests.last.method, 'DELETE');
+      expect(jsonDecode(setup.requests.last.body), <String, Object?>{'password': 'iamthedanger'});
+    });
+
+    test('a wrong password keeps the account and the session', () async {
+      final setup = Setup(accountServer, token: 'jwt-1');
+      await setup.auth.restore();
+      await expectLater(setup.auth.deleteAccount('nope'), throwsA(apiError(ApiErrorKind.rejected)));
+      expect(setup.auth.status, AuthStatus.authenticated);
+      expect(await setup.tokens.read(), 'jwt-1');
+    });
+  });
 }

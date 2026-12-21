@@ -10,10 +10,12 @@ import '../widgets/error_banner.dart';
 import '../widgets/panel.dart';
 import '../widgets/risk_badge.dart';
 import '../widgets/stat_card.dart';
+import 'account_screen.dart';
 import 'dea_screen.dart';
 import 'empire_screen.dart';
 import 'fronts_screen.dart';
 import 'launder_screen.dart';
+import 'leaderboard_screen.dart';
 import 'legal_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -44,6 +46,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         backgroundColor: Colors.black,
         title: const Text('HEISENBERG OS', style: TextStyle(color: AppColors.gold, letterSpacing: 4, fontWeight: FontWeight.bold)),
         actions: [
+          IconButton(
+            tooltip: 'Account',
+            icon: const Icon(Icons.person_outline, color: AppColors.gold),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AccountScreen())),
+          ),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout, color: AppColors.gold),
@@ -152,6 +159,7 @@ class _Operations extends StatelessWidget {
       ('Launder money', Icons.local_laundry_service, const LaunderScreen()),
       ('DEA file', Icons.local_police, const DeaScreen()),
       ('Call Saul', Icons.gavel, const LegalScreen()),
+      ('Leaderboard', Icons.emoji_events, const LeaderboardScreen()),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

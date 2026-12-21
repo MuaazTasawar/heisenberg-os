@@ -37,6 +37,14 @@ Map<LoginField, String> validateLogin({required String email, required String pa
   return errors;
 }
 
+/// The problem with an email address, or null when it looks fine.
+String? emailProblem(String email) {
+  final trimmed = email.trim();
+  if (trimmed.isEmpty) return 'Enter your email address.';
+  if (trimmed.length > emailMax || !_email.hasMatch(trimmed)) return 'Enter a valid email address.';
+  return null;
+}
+
 Map<RegisterField, String> validateRegistration({
   required String username,
   required String email,

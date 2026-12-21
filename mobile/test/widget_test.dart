@@ -22,6 +22,20 @@ Harness _server({List<String>? seen}) {
         return reply(null);
       case 'GET /api/v1/game/state':
         return reply(gameStateJson());
+      case 'POST /api/v1/auth/password-reset':
+        return reply(null, status: 202);
+      case 'DELETE /api/v1/auth/account':
+        return reply(null);
+      case 'GET /api/v1/leaderboard':
+        return reply(<String, Object?>{
+          'players': 1,
+          'max_territories': 10,
+          'entries': <Object?>[
+            <String, Object?>{'rank': 1, 'alias': 'Gus', 'empire': 'Los Pollos', 'territories': 10, 'clean_money': 900000, 'kingpin': true},
+          ],
+        });
+      case 'GET /api/v1/leaderboard/me':
+        return reply(<String, Object?>{'rank': 1, 'players': 1, 'hidden': false});
     }
     return reply(null, status: 404);
   }, token: null);
@@ -94,5 +108,65 @@ void main() {
 
     expect(find.text('SAY MY NAME'), findsOneWidget);
     expect(find.text('Dirty money'), findsNothing);
+  });
+
+  testWidgets('a forgotten password is reset by email', (tester) async {
+    final seen = <String>[];
+    final server = _server(seen: seen);
+    await _boot(tester, server);
+
+    await tester.tap(find.text('Forgot your password?'));
+    await _settle(tester);
+    await tester.enterText(find.byType(TextField), 'walter@example.com');
+    await tester.tap(find.text('SEND THE RESET LINK'));
+    await _settle(tester);
+
+    expect(find.text('CHECK YOUR INBOX'), findsOneWidget);
+    expect(seen, contains('POST /api/v1/auth/password-reset'));
+  });
+
+  testWidgets('the leaderboard lists the empires and the player rank', (tester) async {
+    final seen = <String>[];
+    final server = _server(seen: seen);
+    await _boot(tester, server);
+    await _signIn(tester);
+
+    // The dashboard is a lazy list; the grid of tiles inside it scrolls too, so name the outer one.
+    final dashboard = find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.text('Leaderboard'), 200, scrollable: dashboard);
+    await tester.pump();
+    await tester.tap(find.text('Leaderboard'));
+    await _settle(tester);
+
+    expect(seen, containsAll(<String>['GET /api/v1/leaderboard', 'GET /api/v1/leaderboard/me']));
+    expect(find.text('Gus'), findsOneWidget);
+    expect(find.text('#1'), findsNothing); // part of a rich text
+    expect(find.textContaining('of 1 empires', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('the account can be deleted from inside the app', (tester) async {
+    final seen = <String>[];
+    final server = _server(seen: seen);
+    await _boot(tester, server);
+    await _signIn(tester);
+
+    await tester.tap(find.byTooltip('Account'));
+    await _settle(tester);
+    expect(find.text('walter@example.com'), findsOneWidget);
+
+    await tester.tap(find.text('Delete my account'));
+    await _settle(tester);
+    await tester.tap(find.text('Delete'));
+    await tester.pump();
+    expect(find.text('Enter your password.'), findsOneWidget);
+    expect(seen, isNot(contains('DELETE /api/v1/auth/account')));
+
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'secret-password');
+    await tester.tap(find.text('Delete'));
+    await _settle(tester);
+
+    expect(seen, contains('DELETE /api/v1/auth/account'));
+    expect(find.text('SAY MY NAME'), findsOneWidget);
+    expect(find.text('Your account and everything in it was deleted.'), findsOneWidget);
   });
 }

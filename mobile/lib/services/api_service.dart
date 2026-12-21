@@ -115,7 +115,9 @@ class ApiService {
   Future<Object?> post(String path, [Object? body, Duration? timeout]) =>
       _send('POST', path, body: body, timeout: timeout);
 
-  Future<Object?> delete(String path) => _send('DELETE', path);
+  Future<Object?> delete(String path, [Object? body]) => _send('DELETE', path, body: body);
+
+  Future<Object?> patch(String path, Object body) => _send('PATCH', path, body: body);
 
   void close() => _client.close();
 
@@ -170,7 +172,18 @@ class ApiService {
           body: jsonEncode(body),
         );
       case 'DELETE':
-        return _client.delete(uri, headers: headers);
+        if (body == null) return _client.delete(uri, headers: headers);
+        return _client.delete(
+          uri,
+          headers: <String, String>{...headers, 'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        );
+      case 'PATCH':
+        return _client.patch(
+          uri,
+          headers: <String, String>{...headers, 'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        );
       default:
         throw ArgumentError('Unsupported method $method');
     }
