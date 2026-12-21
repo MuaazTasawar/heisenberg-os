@@ -1,4 +1,4 @@
-const PUBLIC_PATHS = ["/", "/login", "/register"];
+const PUBLIC_PATHS = ["/", "/login", "/register", "/forgot-password", "/reset-password"];
 
 /** True for pages that need no login. */
 export function isPublicPath(pathname: string): boolean {
@@ -31,4 +31,13 @@ export function safeNextPath(raw: string | null | undefined, fallback = "/dashbo
 export function loginUrl(path?: string): string {
   const next = safeNextPath(path, "");
   return next === "" || next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`;
+}
+
+/**
+ * Leaves for `url` with a full page load, which also wipes everything the app holds in memory.
+ * A client-side navigation could lose the race against the redirect to the login page that a
+ * signed-out dashboard starts by itself.
+ */
+export function leaveFor(url: string): void {
+  window.location.replace(url);
 }

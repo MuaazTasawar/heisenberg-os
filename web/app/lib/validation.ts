@@ -76,6 +76,30 @@ export function validateRegistration(form: RegisterForm): FieldErrors<RegisterFi
   return errors;
 }
 
+/** The rules for a new password, shared by registration, the change and the reset. Empty when fine. */
+export function newPasswordProblem(password: string): string {
+  if (runeCount(password) < LIMITS.passwordMin) return `The new password must be at least ${LIMITS.passwordMin} characters.`;
+  if (byteLength(password) > LIMITS.passwordMaxBytes) return `The new password must be at most ${LIMITS.passwordMaxBytes} bytes.`;
+  return "";
+}
+
+export type ResetField = "next" | "confirm";
+
+export function validatePasswordReset(form: Record<ResetField, string>): FieldErrors<ResetField> {
+  const errors: FieldErrors<ResetField> = {};
+  const problem = newPasswordProblem(form.next);
+  if (problem) errors.next = problem;
+  if (form.confirm !== form.next) errors.confirm = "The passwords do not match.";
+  return errors;
+}
+
+export function validateEmail(email: string): string {
+  const trimmed = email.trim();
+  if (!trimmed) return "Enter your email address.";
+  if (trimmed.length > LIMITS.emailMax || !EMAIL.test(trimmed)) return "Enter a valid email address.";
+  return "";
+}
+
 export type PasswordField = "current" | "next" | "confirm";
 
 export function validatePasswordChange(form: Record<PasswordField, string>): FieldErrors<PasswordField> {

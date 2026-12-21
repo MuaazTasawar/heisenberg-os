@@ -60,6 +60,7 @@ describe("DashboardShell", () => {
       ["Launder", "/dashboard/launder"],
       ["DEA", "/dashboard/dea"],
       ["Legal", "/dashboard/legal"],
+      ["Ranks", "/dashboard/leaderboard"],
     ]);
     expect(mocks.replace).not.toHaveBeenCalled();
   });

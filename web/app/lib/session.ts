@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import { api, isUnauthorized } from "./api";
-import { loginUrl } from "./redirect";
+import { leaveFor, loginUrl } from "./redirect";
 import { useAuthStore } from "./store";
 import type { ChangePasswordInput, LoginInput } from "./types";
 
@@ -94,5 +94,29 @@ export function useSignIn() {
       useAuthStore.getState().setUser(result.user);
       queryClient.setQueryData(SESSION_KEY, result.user);
     },
+  });
+}
+
+/** Shows or hides the player on the public leaderboard. */
+export function useLeaderboardVisibility() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (hidden: boolean) => api.auth.updatePreferences({ leaderboard_hidden: hidden }),
+    onSuccess: (user) => {
+      useAuthStore.getState().setUser(user);
+      queryClient.setQueryData(SESSION_KEY, user);
+      void queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
+    },
+  });
+}
+
+/**
+ * Deletes the account for good, then reloads the landing page: the full page load forgets
+ * everything this tab held (the server has already removed the session cookie).
+ */
+export function useDeleteAccount() {
+  return useMutation({
+    mutationFn: (password: string) => api.auth.deleteAccount(password),
+    onSuccess: () => leaveFor("/?deleted=1"),
   });
 }

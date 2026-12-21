@@ -21,7 +21,34 @@ export interface User extends Timestamps {
   username: string;
   email: string;
   alias: string;
+  /** Kept off the public leaderboard. */
+  leaderboard_hidden?: boolean;
 }
+
+export interface LeaderboardEntry {
+  rank: number;
+  alias: string;
+  empire: string;
+  territories: number;
+  clean_money: number;
+  kingpin: boolean;
+}
+
+export interface Leaderboard {
+  entries: LeaderboardEntry[];
+  players: number;
+  max_territories: number;
+}
+
+export interface Standing {
+  /** null while the player is hidden from the leaderboard. */
+  rank: number | null;
+  players: number;
+  hidden: boolean;
+}
+
+/** Everything the server stores about the player (GET /auth/account/export). */
+export type AccountExport = Record<string, unknown>;
 
 export interface RegisterInput {
   username: string;

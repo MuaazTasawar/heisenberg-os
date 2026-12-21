@@ -59,6 +59,9 @@ export default function LoginForm() {
         )}
         <TextField id="login-email" label="Email" type="email" value={email} onChange={setEmail} error={errors.email} autoComplete="email" required disabled={busy} />
         <TextField id="login-password" label="Password" type="password" value={password} onChange={setPassword} error={errors.password} autoComplete="current-password" required disabled={busy} />
+        <p className="auth__aside">
+          <Link href="/forgot-password">Forgot your password?</Link>
+        </p>
         <button type="submit" className="btn btn--block" disabled={busy}>
           {signIn.isPending ? "Verifying\u2026" : "I am the one who knocks"}
         </button>

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Banknote, FlaskConical, LayoutDashboard, LogOut, Scale, ShieldAlert, Store, UserRound } from "lucide-react";
+import { Banknote, FlaskConical, LayoutDashboard, LogOut, Scale, ShieldAlert, Store, Trophy, UserRound } from "lucide-react";
 import { useLogout, useRequireSession } from "../lib/session";
 import ErrorNotice from "./ErrorNotice";
 
@@ -14,6 +14,7 @@ const NAV = [
   { href: "/dashboard/launder", label: "Launder", icon: Banknote, exact: false },
   { href: "/dashboard/dea", label: "DEA", icon: ShieldAlert, exact: false },
   { href: "/dashboard/legal", label: "Legal", icon: Scale, exact: false },
+  { href: "/dashboard/leaderboard", label: "Ranks", icon: Trophy, exact: false },
 ] as const;
 
 function isActive(pathname: string, href: string, exact: boolean): boolean {

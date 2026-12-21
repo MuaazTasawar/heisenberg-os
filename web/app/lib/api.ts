@@ -1,5 +1,6 @@
 import axios, { AxiosError, type AxiosResponse } from "axios";
 import type {
+  AccountExport,
   CaseQuery,
   ChangePasswordInput,
   CookAdvice,
@@ -13,6 +14,7 @@ import type {
   FrontType,
   GameState,
   LaunderInput,
+  Leaderboard,
   LaunderResult,
   LedgerQuery,
   LegalCase,
@@ -20,6 +22,7 @@ import type {
   LoginResult,
   Page,
   RegisterInput,
+  Standing,
   Stats,
   Transaction,
   User,
@@ -155,6 +158,22 @@ export const api = {
     logoutAll: async () => {
       await http.post("/auth/logout-all");
     },
+    requestPasswordReset: async (email: string) => {
+      await http.post("/auth/password-reset", { email });
+    },
+    resetPassword: async (input: { token: string; new_password: string }) => {
+      await http.post("/auth/password-reset/confirm", input);
+    },
+    updatePreferences: (input: { leaderboard_hidden: boolean }) => unwrap<User>(http.patch("/auth/me", input)),
+    exportAccount: () => unwrap<AccountExport>(http.get("/auth/account/export")),
+    deleteAccount: async (password: string) => {
+      await http.delete("/auth/account", { data: { password } });
+    },
+  },
+
+  leaderboard: {
+    get: () => unwrap<Leaderboard>(http.get("/leaderboard")),
+    me: () => unwrap<Standing>(http.get("/leaderboard/me")),
   },
 
   game: {

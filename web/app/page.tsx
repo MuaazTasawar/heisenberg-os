@@ -1,10 +1,15 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import DeletedNotice from "./components/DeletedNotice";
 import LiveStats from "./components/LiveStats";
 
 export default function Home() {
   return (
     <main className="landing">
       <div className="landing__inner">
+        <Suspense>
+          <DeletedNotice />
+        </Suspense>
         <p className="landing__kicker">Classified &mdash; operation Heisenberg</p>
         <h1 className="landing__title">Heisenberg</h1>
         <p className="landing__subtitle">Operating System</p>
