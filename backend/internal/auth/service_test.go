@@ -315,7 +315,7 @@ func TestGetUser(t *testing.T) {
 func handlerRouter(cfg *config.Config) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	h := NewHandler(cfg)
+	h := NewHandler(cfg, nil)
 	api := r.Group("/api/v1")
 	h.Public(api, func(c *gin.Context) { c.Next() })
 	protected := api.Group("", func(c *gin.Context) {

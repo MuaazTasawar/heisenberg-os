@@ -2,6 +2,7 @@ package laundering
 
 import (
 	"errors"
+	"github.com/heisenberg-os/backend/internal/metrics"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -44,6 +45,13 @@ func launder(c *gin.Context) {
 	if err != nil {
 		fail(c, err)
 		return
+	}
+	metrics.Event(metrics.EventLaunder)
+	if result.Transaction.Flagged {
+		metrics.Event(metrics.EventFlagged)
+	}
+	if result.FrontClosed {
+		metrics.Event(metrics.EventRaid)
 	}
 	response.OK(c, http.StatusOK, "Money's clean, Mr. White", result)
 }

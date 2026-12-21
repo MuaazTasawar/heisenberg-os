@@ -9,10 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/heisenberg-os/backend/internal/metrics"
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/heisenberg-os/backend/internal/config"
@@ -282,7 +284,9 @@ func Consult(ctx context.Context, userID uint, in ConsultInput) (*models.LegalCa
 		return nil, err
 	}
 
+	start := time.Now()
 	text, err := askClaude(ctx, cfg, in.Charge, in.Evidence, in.PlayerContext)
+	metrics.Upstream("claude", start, err)
 	if err != nil {
 		return nil, err
 	}

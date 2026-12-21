@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/mail"
 	"net/url"
 	"os"
 	"regexp"
@@ -48,7 +49,28 @@ type Config struct {
 
 	LogLevel  slog.Level
 	LogFormat string // "text" or "json"
+
+	// MetricsPort serves Prometheus metrics on their own listener; empty disables it.
+	MetricsPort string
+
+	// PublicWebURL is where players open the web client; emailed links point there.
+	PublicWebURL string
+	SMTP         SMTPConfig
 }
+
+// SMTPConfig is the mail server for password-reset emails. Without a host, password reset is off.
+type SMTPConfig struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	From     string
+	// TLS is "starttls" (port 587), "tls" (implicit TLS, port 465) or "none" (a local relay only).
+	TLS string
+}
+
+// MailConfigured reports whether emails (and with them password reset) are available.
+func (c *Config) MailConfigured() bool { return c.SMTP.Host != "" }
 
 func (c *Config) IsProduction() bool { return c.Env == "production" }
 
@@ -80,6 +102,9 @@ func Defaults() *Config {
 		RateAPIPerMin:    240,
 		LogLevel:         slog.LevelInfo,
 		LogFormat:        "text",
+		MetricsPort:      "9090",
+		PublicWebURL:     "http://localhost:3000",
+		SMTP:             SMTPConfig{Port: 587, TLS: "starttls"},
 	}
 }
 
@@ -263,6 +288,63 @@ func LoadFrom(get func(string) string) (*Config, error) {
 				*r.dst = n
 			}
 		}
+	}
+
+	// --- metrics ------------------------------------------------------------
+	if v := strings.ToLower(val("METRICS_PORT")); v != "" {
+		switch v {
+		case "off", "none", "disabled", "0":
+			cfg.MetricsPort = ""
+		default:
+			if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 65535 {
+				bad("METRICS_PORT must be a port number or 'off' (got %q)", v)
+			} else if v == cfg.Port {
+				bad("METRICS_PORT must differ from PORT (both are %s)", v)
+			} else {
+				cfg.MetricsPort = v
+			}
+		}
+	}
+
+	// --- email ----------------------------------------------------------------
+	if v := val("PUBLIC_WEB_URL"); v != "" {
+		if u, err := parseHTTPURL(v); err != nil {
+			bad("PUBLIC_WEB_URL: %v", err)
+		} else {
+			cfg.PublicWebURL = strings.TrimRight(u, "/")
+		}
+	} else if len(cfg.CORSOrigins) > 0 {
+		cfg.PublicWebURL = cfg.CORSOrigins[0]
+	}
+	cfg.SMTP.Host = val("SMTP_HOST")
+	cfg.SMTP.Username = val("SMTP_USERNAME")
+	cfg.SMTP.Password = get("SMTP_PASSWORD") // spaces can be part of a password
+	cfg.SMTP.From = val("MAIL_FROM")
+	if v := val("SMTP_PORT"); v != "" {
+		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 65535 {
+			bad("SMTP_PORT must be a port number (got %q)", v)
+		} else {
+			cfg.SMTP.Port = n
+		}
+	}
+	if v := strings.ToLower(val("SMTP_TLS")); v != "" {
+		if v != "starttls" && v != "tls" && v != "none" {
+			bad("SMTP_TLS must be starttls, tls or none (got %q)", v)
+		} else {
+			cfg.SMTP.TLS = v
+		}
+	}
+	if cfg.SMTP.Host != "" {
+		if addr, err := mail.ParseAddress(cfg.SMTP.From); err != nil || addr.Address == "" {
+			bad("MAIL_FROM must be an email address such as \"Heisenberg OS <no-reply@example.com>\" when SMTP_HOST is set")
+		}
+		if cfg.IsProduction() && cfg.SMTP.TLS == "none" && cfg.SMTP.Username != "" {
+			bad("SMTP_TLS=none would send the SMTP password unencrypted; use starttls or tls")
+		}
+	}
+	// Reset links carry a secret, so in production they must point at an HTTPS page.
+	if cfg.IsProduction() && cfg.MailConfigured() && !strings.HasPrefix(cfg.PublicWebURL, "https://") {
+		bad("PUBLIC_WEB_URL must start with https:// when APP_ENV=production (got %q)", cfg.PublicWebURL)
 	}
 
 	if len(problems) > 0 {

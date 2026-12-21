@@ -269,3 +269,46 @@ func TestTheWriteTimeoutLeavesRoomForSaul(t *testing.T) {
 		t.Errorf("the server would hang up before Saul answers: %v", got)
 	}
 }
+
+func TestMetricsPort(t *testing.T) {
+	if got := mustLoad(t, valid()).MetricsPort; got != "9090" {
+		t.Errorf("default: %q", got)
+	}
+	if got := mustLoad(t, valid("METRICS_PORT", "off")).MetricsPort; got != "" {
+		t.Errorf("off: %q", got)
+	}
+	if got := mustLoad(t, valid("METRICS_PORT", "9100")).MetricsPort; got != "9100" {
+		t.Errorf("custom: %q", got)
+	}
+	mustFail(t, valid("METRICS_PORT", "metrics"), "METRICS_PORT")
+	mustFail(t, valid("METRICS_PORT", "8080"), "METRICS_PORT must differ from PORT")
+}
+
+func TestEmailSettings(t *testing.T) {
+	cfg := mustLoad(t, valid())
+	if cfg.MailConfigured() || cfg.SMTP.Port != 587 || cfg.SMTP.TLS != "starttls" {
+		t.Errorf("email must be off by default, with submission-port defaults: %+v", cfg.SMTP)
+	}
+	if cfg.PublicWebURL != "http://localhost:3000" {
+		t.Errorf("the web address defaults to the first allowed origin: %q", cfg.PublicWebURL)
+	}
+	if got := mustLoad(t, valid("CORS_ALLOWED_ORIGINS", "https://game.example.com")).PublicWebURL; got != "https://game.example.com" {
+		t.Errorf("from CORS: %q", got)
+	}
+
+	mail := valid("SMTP_HOST", "smtp.example.com", "SMTP_PORT", "465", "SMTP_TLS", "TLS", "SMTP_USERNAME", "walt",
+		"SMTP_PASSWORD", " pass word ", "MAIL_FROM", "Heisenberg OS <no-reply@example.com>", "PUBLIC_WEB_URL", "https://game.example.com/")
+	cfg = mustLoad(t, mail)
+	if !cfg.MailConfigured() || cfg.SMTP.Port != 465 || cfg.SMTP.TLS != "tls" || cfg.SMTP.Password != " pass word " || cfg.PublicWebURL != "https://game.example.com" {
+		t.Errorf("not applied: %+v %q", cfg.SMTP, cfg.PublicWebURL)
+	}
+
+	mustFail(t, valid("SMTP_HOST", "smtp.example.com"), "MAIL_FROM")
+	mustFail(t, valid("SMTP_PORT", "smtp"), "SMTP_PORT")
+	mustFail(t, valid("SMTP_TLS", "ssl"), "SMTP_TLS")
+	mustFail(t, valid("PUBLIC_WEB_URL", "game.example.com"), "PUBLIC_WEB_URL")
+	prod := []string{"APP_ENV", "production", "COOKIE_SECURE", "true", "SMTP_HOST", "smtp.example.com", "MAIL_FROM", "no-reply@example.com"}
+	mustFail(t, valid(append(prod, "PUBLIC_WEB_URL", "http://game.example.com")...), "PUBLIC_WEB_URL must start with https://")
+	mustFail(t, valid(append(prod, "PUBLIC_WEB_URL", "https://game.example.com", "SMTP_TLS", "none", "SMTP_USERNAME", "walt")...), "unencrypted")
+	mustLoad(t, valid(append(prod, "PUBLIC_WEB_URL", "https://game.example.com")...))
+}

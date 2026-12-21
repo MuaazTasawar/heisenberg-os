@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/heisenberg-os/backend/internal/metrics"
 	"io"
 	"net/http"
 	"net/url"
@@ -182,6 +183,13 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	if !c.Enabled() {
 		return ErrDisabled
 	}
+	start := time.Now()
+	err := c.send(ctx, method, path, in, out)
+	metrics.Upstream("ml", start, err)
+	return err
+}
+
+func (c *Client) send(ctx context.Context, method, path string, in, out any) error {
 	if !c.allow() {
 		return fmt.Errorf("%w (cooling down after repeated failures)", ErrUnavailable)
 	}

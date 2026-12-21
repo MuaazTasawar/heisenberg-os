@@ -17,12 +17,23 @@ import (
 	"github.com/heisenberg-os/backend/internal/game"
 	"github.com/heisenberg-os/backend/internal/laundering"
 	"github.com/heisenberg-os/backend/internal/legal"
+	"github.com/heisenberg-os/backend/internal/mail"
+	"github.com/heisenberg-os/backend/internal/metrics"
 	"github.com/heisenberg-os/backend/internal/middleware"
 	"github.com/heisenberg-os/backend/internal/mlclient"
 	"github.com/heisenberg-os/backend/pkg/response"
 )
 
 const maxBodyBytes = 1 << 20 // 1 MiB
+
+// NewMailer builds the mail sender from the configuration (nil when no mail server is set). It is
+// a variable so tests can catch the emails.
+var NewMailer = func(cfg *config.Config) mail.Sender {
+	if !cfg.MailConfigured() {
+		return nil
+	}
+	return mail.New(cfg.SMTP)
+}
 
 // New builds the HTTP handler for the whole API.
 func New(cfg *config.Config) *gin.Engine {
@@ -40,7 +51,7 @@ func New(cfg *config.Config) *gin.Engine {
 	}
 	_ = r.SetTrustedProxies(proxies)
 
-	r.Use(middleware.RequestID(), middleware.AccessLog("/healthz", "/livez"), middleware.Recover())
+	r.Use(middleware.RequestID(), metrics.Middleware(), middleware.AccessLog("/healthz", "/livez"), middleware.Recover())
 	r.Use(middleware.SecurityHeaders())
 	r.Use(cors.New(cors.Config{
 		AllowOrigins: cfg.CORSOrigins,
@@ -66,7 +77,7 @@ func New(cfg *config.Config) *gin.Engine {
 		middleware.RateLimit(cfg.RateAPIPerMin, time.Minute),
 	)
 
-	authHandler := auth.NewHandler(cfg)
+	authHandler := auth.NewHandler(cfg, NewMailer(cfg))
 	authLimit := middleware.RateLimit(cfg.RateAuthPerMin, time.Minute)
 	authHandler.Public(api, authLimit)
 	game.RegisterPublicRoutes(api)

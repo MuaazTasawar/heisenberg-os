@@ -57,25 +57,29 @@ func computeStats() (*Stats, error) {
 	return &s, nil
 }
 
-// statsCache remembers the last result for ttl. The clock and the loader are fields so tests
+// cache remembers the last result for ttl. The clock and the loader are fields so tests
 // can drive them.
-type statsCache struct {
+type cache[T any] struct {
 	mu   sync.Mutex
 	ttl  time.Duration
 	now  func() time.Time
-	load func() (*Stats, error)
-	val  Stats
+	load func() (*T, error)
+	val  T
 	at   time.Time
 	ok   bool
 }
 
-func newStatsCache(now func() time.Time, ttl time.Duration, load func() (*Stats, error)) *statsCache {
-	return &statsCache{ttl: ttl, now: now, load: load}
+func newCache[T any](now func() time.Time, ttl time.Duration, load func() (*T, error)) *cache[T] {
+	return &cache[T]{ttl: ttl, now: now, load: load}
+}
+
+func newStatsCache(now func() time.Time, ttl time.Duration, load func() (*Stats, error)) *cache[Stats] {
+	return newCache(now, ttl, load)
 }
 
 // get returns the cached statistics, reloading them when they are older than ttl. A failed
 // load is never cached and is not masked by older numbers: the caller sees the error.
-func (c *statsCache) get() (Stats, error) {
+func (c *cache[T]) get() (T, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
@@ -85,7 +89,8 @@ func (c *statsCache) get() (Stats, error) {
 	}
 	fresh, err := c.load()
 	if err != nil {
-		return Stats{}, err
+		var zero T
+		return zero, err
 	}
 	c.val, c.at, c.ok = *fresh, now, true
 	return c.val, nil

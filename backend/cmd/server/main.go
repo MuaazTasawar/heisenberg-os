@@ -15,6 +15,7 @@ import (
 	"github.com/heisenberg-os/backend/internal/config"
 	"github.com/heisenberg-os/backend/internal/db"
 	"github.com/heisenberg-os/backend/internal/logging"
+	"github.com/heisenberg-os/backend/internal/metrics"
 	"github.com/heisenberg-os/backend/internal/server"
 	"github.com/joho/godotenv"
 )
@@ -43,13 +44,40 @@ func main() {
 	if err := db.Migrate(gdb); err != nil {
 		fatal("database", err)
 	}
-	slog.Info("database connected and migrated")
+	version, err := db.SchemaVersion(gdb)
+	if err != nil {
+		fatal("database", err)
+	}
+	slog.Info("database connected and migrated", "schema_version", version)
+	// "server migrate" only brings the schema up to date, for a deploy step that runs before the
+	// new servers start.
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		return
+	}
 
 	if !cfg.SaulConfigured() {
 		slog.Warn("Saul Goodman is offline: ANTHROPIC_API_KEY is not set")
 	}
 	if cfg.MLServiceURL == "" {
 		slog.Warn("ML service disabled: built-in rules will be used")
+	}
+	if !cfg.MailConfigured() {
+		slog.Warn("no mail server: password reset by email is off (set SMTP_HOST)")
+	}
+	if raw, err := gdb.DB(); err == nil {
+		metrics.WatchDatabase(raw)
+	}
+	var metricsSrv *http.Server
+	if cfg.MetricsPort != "" {
+		mux := http.NewServeMux()
+		mux.Handle("/metrics", metrics.Handler())
+		metricsSrv = &http.Server{Addr: net.JoinHostPort(cfg.Host, cfg.MetricsPort), Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+		go func() {
+			slog.Info("metrics listening", "address", metricsSrv.Addr)
+			if err := metricsSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("metrics server stopped", "error", err)
+			}
+		}()
 	}
 
 	srv := &http.Server{
@@ -82,6 +110,9 @@ func main() {
 		if err := srv.Shutdown(ctx); err != nil {
 			slog.Error("graceful shutdown failed", "error", err)
 		}
+	}
+	if metricsSrv != nil {
+		_ = metricsSrv.Close()
 	}
 
 	if raw, err := gdb.DB(); err == nil {

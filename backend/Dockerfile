@@ -5,9 +5,10 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
+ARG VERSION=dev
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/heisenberg-os/backend/internal/metrics.Version=${VERSION}" -o /out/server ./cmd/server
 
 # ---- run -----------------------------------------------------------------
 FROM alpine:3.21

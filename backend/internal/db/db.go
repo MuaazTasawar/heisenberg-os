@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/heisenberg-os/backend/internal/config"
-	"github.com/heisenberg-os/backend/internal/models"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -120,31 +119,4 @@ func Connect(cfg *config.Config) (*gorm.DB, error) {
 
 	DB = gdb
 	return gdb, nil
-}
-
-// Migrate creates or updates every table. Changes are additive.
-func Migrate(g *gorm.DB) error {
-	if err := g.AutoMigrate(
-		&models.User{},
-		&models.Empire{},
-		&models.FrontBusiness{},
-		&models.Transaction{},
-		&models.LegalCase{},
-		&models.DEAThreat{},
-	); err != nil {
-		return fmt.Errorf("database migration failed: %w", err)
-	}
-	for _, statement := range pagingIndexes {
-		if err := g.Exec(statement).Error; err != nil {
-			return fmt.Errorf("database migration failed: %w", err)
-		}
-	}
-	return nil
-}
-
-// pagingIndexes serve "this player's rows, newest first", which every list in the API asks for.
-var pagingIndexes = []string{
-	`CREATE INDEX IF NOT EXISTS idx_transactions_empire_newest ON transactions (empire_id, created_at DESC, id DESC)`,
-	`CREATE INDEX IF NOT EXISTS idx_legal_cases_empire_newest ON legal_cases (empire_id, created_at DESC, id DESC)`,
-	`CREATE INDEX IF NOT EXISTS idx_dea_threats_empire_newest ON dea_threats (empire_id, created_at DESC, id DESC)`,
 }

@@ -2,6 +2,7 @@ package legal
 
 import (
 	"errors"
+	"github.com/heisenberg-os/backend/internal/metrics"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -57,6 +58,7 @@ func consultHandler(c *gin.Context) {
 		fail(c, err)
 		return
 	}
+	metrics.Event(metrics.EventConsult)
 	response.OK(c, http.StatusOK, "Better call Saul", legalCase)
 }
 

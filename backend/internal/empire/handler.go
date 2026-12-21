@@ -2,6 +2,7 @@ package empire
 
 import (
 	"errors"
+	"github.com/heisenberg-os/backend/internal/metrics"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -61,6 +62,7 @@ func cookBatch(c *gin.Context) {
 		fail(c, err)
 		return
 	}
+	metrics.Event(metrics.EventCook)
 	response.OK(c, http.StatusOK, "Batch cooked", result)
 }
 
@@ -70,6 +72,7 @@ func claimTerritory(c *gin.Context) {
 		fail(c, err)
 		return
 	}
+	metrics.Event(metrics.EventTerritory)
 	response.OK(c, http.StatusOK, "Territory claimed", emp)
 }
 
@@ -118,6 +121,7 @@ func addFront(c *gin.Context) {
 		fail(c, err)
 		return
 	}
+	metrics.Event(metrics.EventFrontOpened)
 	response.OK(c, http.StatusCreated, "Front business added — keep it clean", fb)
 }
 

@@ -327,12 +327,15 @@ func fakeML(t *testing.T, key string, threatStatus int, threatBody string) strin
 // -------------------------------------------------------------------- the route table
 
 var publicRoutes = map[string]bool{
-	"POST /api/v1/auth/register": true,
-	"POST /api/v1/auth/login":    true,
-	"POST /api/v1/auth/logout":   true,
-	"GET /api/v1/stats":          true,
-	"GET /healthz":               true,
-	"GET /livez":                 true,
+	"POST /api/v1/auth/register":               true,
+	"POST /api/v1/auth/login":                  true,
+	"POST /api/v1/auth/logout":                 true,
+	"GET /api/v1/stats":                        true,
+	"GET /api/v1/leaderboard":                  true,
+	"POST /api/v1/auth/password-reset":         true,
+	"POST /api/v1/auth/password-reset/confirm": true,
+	"GET /healthz":                             true,
+	"GET /livez":                               true,
 }
 
 func routeTable(t *testing.T) []string {
@@ -351,7 +354,9 @@ func routeTable(t *testing.T) []string {
 
 func TestTheRouteTableIsWhatWeExpect(t *testing.T) {
 	expected := []string{
+		"DELETE /api/v1/auth/account",
 		"DELETE /api/v1/empire/front/:id",
+		"GET /api/v1/auth/account/export",
 		"GET /api/v1/auth/me",
 		"GET /api/v1/dea/evidence",
 		"GET /api/v1/dea/history",
@@ -361,16 +366,21 @@ func TestTheRouteTableIsWhatWeExpect(t *testing.T) {
 		"GET /api/v1/empire/front-types",
 		"GET /api/v1/empire/fronts",
 		"GET /api/v1/game/state",
+		"GET /api/v1/leaderboard",
+		"GET /api/v1/leaderboard/me",
 		"GET /api/v1/legal/cases",
 		"GET /api/v1/legal/cases/:id",
 		"GET /api/v1/stats",
 		"GET /api/v1/transactions",
 		"GET /healthz",
 		"GET /livez",
+		"PATCH /api/v1/auth/me",
 		"POST /api/v1/auth/login",
 		"POST /api/v1/auth/logout",
 		"POST /api/v1/auth/logout-all",
 		"POST /api/v1/auth/password",
+		"POST /api/v1/auth/password-reset",
+		"POST /api/v1/auth/password-reset/confirm",
 		"POST /api/v1/auth/register",
 		"POST /api/v1/empire/cook",
 		"POST /api/v1/empire/front",
@@ -396,7 +406,7 @@ func TestEveryRouteExceptThePublicOnesRequiresALogin(t *testing.T) {
 		method, path, _ := strings.Cut(route, " ")
 		path = strings.ReplaceAll(path, ":id", "1")
 		var body any
-		if method == "POST" || method == "DELETE" {
+		if method == "POST" || method == "DELETE" || method == "PATCH" {
 			body = `{}`
 		}
 		r := c.do(method, path, body)
