@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/heisenberg-os/backend/internal/metrics.Version=${VERSION}" -o /out/server ./cmd/server
 
 # ---- run -----------------------------------------------------------------
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates \
  && adduser -D -u 10001 app
 COPY --from=build /out/server /usr/local/bin/server
