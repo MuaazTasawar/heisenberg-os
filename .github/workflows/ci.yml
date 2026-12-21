@@ -16,6 +16,7 @@ jobs:
   backend:
     name: Backend (Go)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -41,12 +42,15 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l cmd internal pkg)" || { gofmt -d cmd internal pkg; exit 1; }
       - run: go vet ./...
       - run: go test -race -count=1 ./...
 
   ml-service:
     name: ML service (Python)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: ml-service
@@ -63,6 +67,7 @@ jobs:
   web:
     name: Web (Next.js)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web
@@ -82,6 +87,7 @@ jobs:
   mobile:
     name: Mobile (Flutter ${{ matrix.label }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # The pinned version must pass. The latest stable release is informational: when a new
     # Flutter release breaks something it shows up here without blocking an unrelated change.
     continue-on-error: ${{ matrix.experimental }}
@@ -130,11 +136,21 @@ jobs:
           } > .env
       - name: Validate the compose file
         run: docker compose config --quiet
+      - name: Validate the production compose file
+        env:
+          HOS_DOMAIN: localhost
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+          docker run --rm -e HOS_DOMAIN -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
       - name: Build and start every service (waits for the health checks)
         run: docker compose up -d --build --wait --wait-timeout 300
       - name: Smoke test
         shell: pwsh
         run: ./scripts/smoke-test.ps1 -ApiUrl http://localhost:8180 -WebUrl http://localhost:3100 -RequireMl
+      - name: Back up and restore the database
+        run: |
+          sh scripts/backup-db.sh
+          sh scripts/restore-db.sh backups/*.dump --yes
       - name: Show the logs when something failed
         if: failure()
         run: docker compose ps -a && docker compose logs --no-color --tail 200
