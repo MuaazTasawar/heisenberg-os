@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { api, isUnauthorized } from "./api";
 import { loginUrl } from "./redirect";
 import { useAuthStore } from "./store";
-import type { LoginInput } from "./types";
+import type { ChangePasswordInput, LoginInput } from "./types";
 
 export const SESSION_KEY = ["me"] as const;
 
@@ -61,6 +61,25 @@ export function useLogout() {
       router.replace("/login");
     },
   });
+}
+
+/** Ends every session of the account. Unlike a plain sign-out this only counts when the server did it. */
+export function useLogoutEverywhere() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.auth.logoutAll(),
+    onSuccess: () => {
+      queryClient.clear();
+      useAuthStore.getState().clear();
+      router.replace("/login");
+    },
+  });
+}
+
+/** Changes the password. The server ends all other sessions and gives this browser a new cookie. */
+export function useChangePassword() {
+  return useMutation({ mutationFn: (input: ChangePasswordInput) => api.auth.changePassword(input) });
 }
 
 /**

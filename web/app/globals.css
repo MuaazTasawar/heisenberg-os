@@ -91,6 +91,8 @@ a { color: var(--gold); }
 .field__hint { font-size: 0.8rem; color: var(--text-dim); }
 .field__error { font-size: 0.85rem; color: var(--red); }
 
+.form-narrow { max-width: 420px; }
+
 /* ----------------------------------------------------------------------- panels */
 
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 20px; }
@@ -109,6 +111,10 @@ a { color: var(--gold); }
 .stat[data-tone='gold'] .stat__value { color: var(--gold); }
 .stat[data-tone='good'] .stat__value { color: var(--green-bright); }
 .stat[data-tone='danger'] .stat__value { color: var(--red); }
+
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; }
+.facts dt { color: var(--text-dim); }
+.facts dd { overflow-wrap: anywhere; }
 
 /* ----------------------------------------------------------------------- notices */
 
@@ -139,6 +145,8 @@ a { color: var(--gold); }
 .shell { min-height: 100vh; display: grid; grid-template-rows: auto auto 1fr; }
 .shell__header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--border); background: var(--black); }
 .shell__user { display: flex; align-items: center; gap: 12px; color: var(--text-dim); }
+.account-link { display: inline-flex; align-items: center; gap: 8px; color: var(--text-dim); text-decoration: none; }
+.account-link:hover, .account-link[aria-current='page'] { color: var(--gold); }
 .shell__nav { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--black); overflow-x: auto; }
 .nav-link { display: inline-flex; align-items: center; gap: 8px; padding: 12px 14px; color: var(--text-dim); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; font-weight: 500; }
 .nav-link:hover { color: var(--text); }
@@ -147,6 +155,7 @@ a { color: var(--gold); }
 .shell__main:focus { outline: none; }
 .page-title { font-family: 'Bebas Neue', sans-serif; font-size: 2.4rem; letter-spacing: 0.1em; font-weight: 400; margin-bottom: 20px; }
 .shell-message { min-height: 60vh; display: flex; align-items: center; justify-content: center; padding: 24px; color: var(--text-dim); font-family: 'Share Tech Mono', monospace; }
+.shell-message--stack { flex-direction: column; gap: 12px; }
 .shell-message .notice { max-width: 560px; }
 
 @media (max-width: 720px) {
@@ -181,7 +190,7 @@ a { color: var(--gold); }
 .landing { min-height: 100vh; display: flex; align-items: center; justify-content: center; text-align: center; padding: 48px 24px;
   background-image: repeating-linear-gradient(0deg, transparent, transparent 60px, rgba(200, 168, 75, 0.03) 60px, rgba(200, 168, 75, 0.03) 61px),
     repeating-linear-gradient(90deg, transparent, transparent 60px, rgba(200, 168, 75, 0.03) 60px, rgba(200, 168, 75, 0.03) 61px); }
-.landing__inner { max-width: 720px; }
+.landing__inner { max-width: 860px; }
 .landing__kicker { font-family: 'Share Tech Mono', monospace; color: var(--gold-dim); font-size: 0.7rem; letter-spacing: 0.5em; text-transform: uppercase; margin-bottom: 28px; }
 .landing__title { font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: clamp(4.5rem, 12vw, 8.75rem); letter-spacing: 0.1em; color: var(--gold); line-height: 0.9; }
 .landing__subtitle { font-family: 'Bebas Neue', sans-serif; font-size: clamp(1.75rem, 5vw, 3.25rem); letter-spacing: 0.4em; color: var(--text-muted); margin-bottom: 40px; }
@@ -205,6 +214,7 @@ a { color: var(--gold); }
 /* --------------------------------------------------------------------- dashboard */
 
 .muted { color: var(--text-dim); }
+.lead { margin-bottom: 14px; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
 .grid-2 > .panel { margin-bottom: 0; }
 .grid-2 { margin-bottom: 20px; }

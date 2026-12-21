@@ -36,7 +36,9 @@ normal, not a failure.
 ## Configuration
 
 One variable, read when the app is **built**: `NEXT_PUBLIC_API_URL`, the address the browser uses
-for the API. The default is `http://localhost:8080/api/v1`.
+for the API. The default is `http://localhost:8080/api/v1`. A path such as `/api/v1` means "the same
+domain as this app", which is what `docker-compose.prod.yml` uses. The content security policy in
+`next.config.ts` allows exactly this address and nothing else.
 
 ```bash
 cp .env.example .env.local

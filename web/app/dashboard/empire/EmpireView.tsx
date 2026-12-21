@@ -33,13 +33,13 @@ function EmpireControls({ data }: { data: GameState }) {
   const { empire, rules } = data;
   return (
     <>
-      <p className="mono muted">Active empire: {empire.name}</p>
+      <p className="mono muted lead">Active empire: {empire.name}</p>
       <div className="stat-grid">
         <StatTile label="Dirty money" value={formatMoney(empire.dirty_money)} tone="gold" />
         <StatTile label="Clean money" value={formatMoney(empire.clean_money)} tone="good" />
         <StatTile label="Heat" value={formatNumber(empire.heat_level, 1)} tone={HEAT_TONE[riskFromScore(empire.heat_level)]} hint={`cools by ${formatNumber(rules.heat_decay_per_hour, 1)} per hour`} />
         <StatTile label="Purity" value={formatPercent(empire.purity_rating, 1)} />
-        <StatTile label="Last batch" value={formatKg(empire.batch_yield)} />
+        <StatTile label="Total yield" value={formatKg(empire.batch_yield)} />
         <StatTile label="Territories" value={`${formatNumber(empire.territory_count)} / ${formatNumber(rules.max_territories)}`} />
       </div>
       <CookPanel empire={empire} rules={rules} />
@@ -158,13 +158,13 @@ function TerritoryPanel({ empire, rules }: { empire: Empire; rules: Rules }) {
       {status.atMax ? (
         <p>You hold the maximum of {formatNumber(rules.max_territories)} territories.</p>
       ) : (
-        <>
+        <div className="lead">
           <p>
             The next territory costs <strong>{formatMoney(status.cost)}</strong> in clean money. You hold {formatNumber(empire.territory_count)} of{" "}
             {formatNumber(rules.max_territories)}.
           </p>
           {!status.affordable && <p className="muted">You need {formatMoney(status.shortfall)} more clean money.</p>}
-        </>
+        </div>
       )}
       <ErrorNotice error={claim.error} title="Could not claim the territory" />
       {claimed && (

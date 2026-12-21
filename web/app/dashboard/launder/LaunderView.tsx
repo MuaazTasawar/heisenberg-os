@@ -33,7 +33,7 @@ function LaunderControls({ data }: { data: GameState }) {
   const openFronts = (empire.front_businesses ?? []).filter((front) => front.is_active);
   return (
     <>
-      <p className="mono muted">Active empire: {empire.name}</p>
+      <p className="mono muted lead">Active empire: {empire.name}</p>
       <div className="stat-grid">
         <StatTile label="Dirty money" value={formatMoney(empire.dirty_money)} tone="gold" hint="waiting to be laundered" />
         <StatTile label="Clean money" value={formatMoney(empire.clean_money)} tone="good" />

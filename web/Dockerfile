@@ -2,7 +2,8 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# The cache keeps what was downloaded, so a build that lost its connection continues where it stopped.
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --prefer-offline --fetch-retries=5
 
 # ---- build ---------------------------------------------------------------
 FROM node:22-alpine AS build

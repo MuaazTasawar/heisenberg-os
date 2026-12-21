@@ -165,7 +165,7 @@ function EvidencePanel() {
       {file && file.count === 0 && <p className="muted">The DEA has nothing on you. Yet.</p>}
       {file && file.count > 0 && (
         <>
-          <p>
+          <p className="lead">
             <strong>{pluralize(file.count, "piece")}</strong> of evidence, total weight <strong>{formatNumber(file.total_weight, 1)}</strong>.{" "}
             <span className="muted">{file.source === "ml" ? "Machine-learning assessment." : "Built-in estimate."}</span>
           </p>

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Banknote, FlaskConical, LayoutDashboard, LogOut, Scale, ShieldAlert, Store } from "lucide-react";
+import { Banknote, FlaskConical, LayoutDashboard, LogOut, Scale, ShieldAlert, Store, UserRound } from "lucide-react";
 import { useLogout, useRequireSession } from "../lib/session";
 import ErrorNotice from "./ErrorNotice";
 
@@ -61,7 +61,10 @@ export default function DashboardShell({ title, children }: { title?: string; ch
           HEISENBERG <span>OS</span>
         </Link>
         <div className="shell__user">
-          <span className="mono">{user?.alias || user?.username}</span>
+          <Link href="/dashboard/account" className="account-link" aria-label={`Account: ${user?.alias || user?.username}`} aria-current={pathname === "/dashboard/account" ? "page" : undefined}>
+            <UserRound aria-hidden="true" size={16} />
+            <span className="mono">{user?.alias || user?.username}</span>
+          </Link>
           <button type="button" className="btn btn--ghost" onClick={() => logout.mutate()} disabled={logout.isPending}>
             <LogOut aria-hidden="true" size={16} /> Sign out
           </button>

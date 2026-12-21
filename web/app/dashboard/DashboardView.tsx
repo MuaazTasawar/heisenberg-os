@@ -31,14 +31,14 @@ function Overview({ data }: { data: GameState }) {
 
   return (
     <>
-      <p className="mono muted">Active empire: {empire.name}</p>
+      <p className="mono muted lead">Active empire: {empire.name}</p>
 
       <div className="stat-grid">
         <StatTile label="Dirty money" value={formatMoney(empire.dirty_money)} tone="gold" hint="waiting to be laundered" />
         <StatTile label="Clean money" value={formatMoney(empire.clean_money)} tone="good" hint="safe to spend" />
         <StatTile label="Heat" value={formatNumber(empire.heat_level, 1)} tone={HEAT_TONE[heatLevel]} hint={`cools by ${formatNumber(rules.heat_decay_per_hour, 1)} per hour`} />
         <StatTile label="Purity" value={formatPercent(empire.purity_rating, 1)} />
-        <StatTile label="Last batch" value={formatKg(empire.batch_yield)} />
+        <StatTile label="Total yield" value={formatKg(empire.batch_yield)} />
         <StatTile label="Territories" value={`${formatNumber(empire.territory_count)} / ${formatNumber(rules.max_territories)}`} />
         <StatTile label="Front businesses" value={`${formatNumber(activeFronts(empire))} / ${formatNumber(rules.max_active_fronts)}`} hint="open of the most you can run" />
       </div>

@@ -47,6 +47,12 @@ describe("how requests are made", () => {
     expect(storage).not.toHaveBeenCalled();
   });
 
+  it("waits longer for Saul than the server does", async () => {
+    const requests = fakeServer(() => ok({}));
+    await api.legal.consult({ charge: "Fraud" });
+    expect(requests[0].timeout).toBeGreaterThan(120_000);
+  });
+
   it("uses the documented API address by default", () => {
     expect(API_URL).toBe("http://localhost:8080/api/v1");
   });
@@ -57,6 +63,8 @@ describe("how requests are made", () => {
     await api.auth.login({ email: "w@example.com", password: "iamthedanger" });
     await api.auth.me();
     await api.auth.logout();
+    await api.auth.changePassword({ current_password: "iamthedanger", new_password: "better-call-saul" });
+    await api.auth.logoutAll();
     await api.game.state();
     await api.empire.cook(8);
     await api.empire.claimTerritory();
@@ -88,6 +96,8 @@ describe("how requests are made", () => {
       { call: "POST /auth/login", body: { email: "w@example.com", password: "iamthedanger" }, params: undefined },
       { call: "GET /auth/me", body: undefined, params: undefined },
       { call: "POST /auth/logout", body: undefined, params: undefined },
+      { call: "POST /auth/password", body: { current_password: "iamthedanger", new_password: "better-call-saul" }, params: undefined },
+      { call: "POST /auth/logout-all", body: undefined, params: undefined },
       { call: "GET /game/state", body: undefined, params: undefined },
       { call: "POST /empire/cook", body: { effort: 8 }, params: undefined },
       { call: "POST /empire/territory", body: {}, params: undefined },

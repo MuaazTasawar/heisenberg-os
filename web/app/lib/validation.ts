@@ -76,6 +76,22 @@ export function validateRegistration(form: RegisterForm): FieldErrors<RegisterFi
   return errors;
 }
 
+export type PasswordField = "current" | "next" | "confirm";
+
+export function validatePasswordChange(form: Record<PasswordField, string>): FieldErrors<PasswordField> {
+  const errors: FieldErrors<PasswordField> = {};
+  if (!form.current) errors.current = "Enter your current password.";
+  if (runeCount(form.next) < LIMITS.passwordMin) {
+    errors.next = `The new password must be at least ${LIMITS.passwordMin} characters.`;
+  } else if (byteLength(form.next) > LIMITS.passwordMaxBytes) {
+    errors.next = `The new password must be at most ${LIMITS.passwordMaxBytes} bytes.`;
+  } else if (form.next === form.current) {
+    errors.next = "Choose a password that is different from the current one.";
+  }
+  if (form.confirm !== form.next) errors.confirm = "The passwords do not match.";
+  return errors;
+}
+
 /** What is sent to the server: trimmed, lower-cased where the server does the same, no empty alias. */
 export function toRegisterInput(form: RegisterForm): RegisterInput {
   const alias = form.alias.trim();

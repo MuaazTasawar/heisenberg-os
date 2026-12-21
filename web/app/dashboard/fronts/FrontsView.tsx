@@ -37,7 +37,7 @@ function FrontsControls({ data }: { data: GameState }) {
 
   return (
     <>
-      <p className="mono muted">Active empire: {empire.name}</p>
+      <p className="mono muted lead">Active empire: {empire.name}</p>
       <div className="stat-grid">
         <StatTile label="Open fronts" value={`${formatNumber(open)} / ${formatNumber(rules.max_active_fronts)}`} hint="the most you can run at once" />
         <StatTile label="Clean money" value={formatMoney(empire.clean_money)} tone="good" />

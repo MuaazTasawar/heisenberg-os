@@ -1,6 +1,7 @@
 import axios, { AxiosError, type AxiosResponse } from "axios";
 import type {
   CaseQuery,
+  ChangePasswordInput,
   CookAdvice,
   CookResult,
   ConsultInput,
@@ -129,6 +130,12 @@ http.interceptors.response.use(
   },
 );
 
+/**
+ * Saul thinks for as long as the server lets him (ANTHROPIC_TIMEOUT_SEC, at most 120 seconds). The
+ * browser must not give up first: the server would still finish, and store, the consultation.
+ */
+export const CONSULT_TIMEOUT_MS = 130_000;
+
 async function unwrap<T>(request: Promise<AxiosResponse<Envelope<T>>>): Promise<T> {
   const response = await request;
   return response.data.data as T;
@@ -144,6 +151,10 @@ export const api = {
       await http.post("/auth/logout");
     },
     me: () => unwrap<User>(http.get("/auth/me")),
+    changePassword: (input: ChangePasswordInput) => unwrap<LoginResult>(http.post("/auth/password", input)),
+    logoutAll: async () => {
+      await http.post("/auth/logout-all");
+    },
   },
 
   game: {
@@ -174,7 +185,7 @@ export const api = {
   },
 
   legal: {
-    consult: (input: ConsultInput) => unwrap<LegalCase>(http.post("/legal/consult", input)),
+    consult: (input: ConsultInput) => unwrap<LegalCase>(http.post("/legal/consult", input, { timeout: CONSULT_TIMEOUT_MS })),
     cases: (query: CaseQuery = {}) => unwrap<Page<LegalCase>>(http.get("/legal/cases", { params: query })),
     case: (id: number) => unwrap<LegalCase>(http.get(`/legal/cases/${id}`)),
   },

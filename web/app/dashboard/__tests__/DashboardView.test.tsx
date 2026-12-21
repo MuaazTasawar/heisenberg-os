@@ -71,7 +71,7 @@ describe("DashboardView", () => {
     expect(tile("Heat")).toHaveTextContent("62.5");
     expect(tile("Heat")).toHaveTextContent("cools by 6 per hour");
     expect(tile("Purity")).toHaveTextContent("61.3%");
-    expect(tile("Last batch")).toHaveTextContent("62.5 kg");
+    expect(tile("Total yield")).toHaveTextContent("62.5 kg");
     expect(tile("Territories")).toHaveTextContent("2 / 10");
     expect(tile("Front businesses")).toHaveTextContent("1 / 5");
   });

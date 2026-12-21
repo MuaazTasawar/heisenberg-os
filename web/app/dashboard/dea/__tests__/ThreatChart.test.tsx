@@ -50,6 +50,13 @@ describe("ThreatChart", () => {
     expect(text("x-axis")).toContain(formatDate(Date.UTC(2026, 10, 17, 12)));
   });
 
+  it("labels the axis with times while the game is less than a day old", () => {
+    const start = Date.UTC(2026, 10, 17, 9);
+    render(<ThreatChart points={[{ ...POINTS[0], time: start }, { ...POINTS[1], time: start + 3_600_000 }]} />);
+    expect(text("x-axis")).not.toContain("2026");
+    expect(text("x-axis")).toMatch(/\d:00 [AP]M/);
+  });
+
   it("always uses the 0-100 scale of the risk bands", () => {
     render(<ThreatChart points={POINTS} />);
     expect(JSON.parse(text("y-axis"))).toEqual({ domain: [0, 100], ticks: [0, 25, 50, 75, 100] });

@@ -1,5 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+// The fonts are served by this site: no request to Google, and they work behind the content policy.
+import "@fontsource/barlow/latin-300.css";
+import "@fontsource/barlow/latin-400.css";
+import "@fontsource/barlow/latin-500.css";
+import "@fontsource/barlow/latin-600.css";
+import "@fontsource/bebas-neue/latin-400.css";
+import "@fontsource/share-tech-mono/latin-400.css";
 import Providers from "./providers";
 import "./globals.css";
 
@@ -16,15 +23,6 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {/* eslint-disable-next-line @next/next/no-page-custom-font -- the root layout is the one place every page shares */}
-        <link
-          href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Share+Tech+Mono&family=Barlow:wght@300;400;500;600&display=swap"
-          rel="stylesheet"
-        />
-      </head>
       <body suppressHydrationWarning={true}>
         <Providers>{children}</Providers>
       </body>

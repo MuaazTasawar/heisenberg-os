@@ -86,6 +86,14 @@ export function formatDate(value: string | number | Date | null | undefined, opt
   return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: options.timeZone }).format(date);
 }
 
+/** A tick of a time axis: "3:05 PM" while the axis spans less than a day, otherwise the date. */
+export function formatAxisTime(value: number, span: number, options: { timeZone?: string } = {}): string {
+  const date = toDate(value);
+  if (!date) return NOT_AVAILABLE;
+  if (span >= 86_400_000) return formatDate(date, options);
+  return new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: options.timeZone }).format(date);
+}
+
 /** "just now", "5 min ago", "3 h ago", "2 d ago"; older than a week falls back to the date. */
 export function formatRelative(
   value: string | number | Date | null | undefined,
