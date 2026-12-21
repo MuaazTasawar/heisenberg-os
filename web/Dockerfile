@@ -1,12 +1,12 @@
 # ---- dependencies --------------------------------------------------------
-FROM node:22-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 # The cache keeps what was downloaded, so a build that lost its connection continues where it stopped.
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --prefer-offline --fetch-retries=5
 
 # ---- build ---------------------------------------------------------------
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 # NEXT_PUBLIC_* values are written into the JavaScript at BUILD time, so the API address the
 # browser uses has to be passed here (docker compose does it from HOS_API_PORT).
@@ -18,7 +18,7 @@ COPY . .
 RUN npm run build
 
 # ---- run -----------------------------------------------------------------
-FROM node:22-alpine AS run
+FROM node:26-alpine AS run
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
