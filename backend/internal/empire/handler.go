@@ -2,7 +2,7 @@ package empire
 
 import (
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -34,7 +34,7 @@ func fail(c *gin.Context, err error) {
 	case errors.Is(err, ErrFrontNotFound):
 		response.Fail(c, http.StatusNotFound, err.Error())
 	default:
-		log.Printf("empire: %v", err)
+		slog.ErrorContext(c.Request.Context(), "empire request failed", "error", err)
 		response.Fail(c, http.StatusInternalServerError, "something went wrong in the lab")
 	}
 }

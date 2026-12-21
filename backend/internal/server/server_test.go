@@ -332,6 +332,7 @@ var publicRoutes = map[string]bool{
 	"POST /api/v1/auth/logout":   true,
 	"GET /api/v1/stats":          true,
 	"GET /healthz":               true,
+	"GET /livez":                 true,
 }
 
 func routeTable(t *testing.T) []string {
@@ -365,8 +366,11 @@ func TestTheRouteTableIsWhatWeExpect(t *testing.T) {
 		"GET /api/v1/stats",
 		"GET /api/v1/transactions",
 		"GET /healthz",
+		"GET /livez",
 		"POST /api/v1/auth/login",
 		"POST /api/v1/auth/logout",
+		"POST /api/v1/auth/logout-all",
+		"POST /api/v1/auth/password",
 		"POST /api/v1/auth/register",
 		"POST /api/v1/empire/cook",
 		"POST /api/v1/empire/front",
@@ -568,9 +572,9 @@ func TestTokensAreCheckedProperly(t *testing.T) {
 	want(t, me("Bearer "+p.Token), 200, "Who are you?")
 	want(t, me("bearer "+p.Token), 200, "Who are you?")
 
-	good, _ := auth.IssueToken(secret, id, time.Hour, time.Now())
-	otherSecret, _ := auth.IssueToken([]byte("another-secret-another-secret-123456"), id, time.Hour, time.Now())
-	expired, _ := auth.IssueToken(secret, id, time.Hour, time.Now().Add(-2*time.Hour))
+	good, _ := auth.IssueToken(secret, id, 0, time.Hour, time.Now())
+	otherSecret, _ := auth.IssueToken([]byte("another-secret-another-secret-123456"), id, 0, time.Hour, time.Now())
+	expired, _ := auth.IssueToken(secret, id, 0, time.Hour, time.Now().Add(-2*time.Hour))
 	parts := strings.Split(good, ".")
 	segment := func(s string) []byte {
 		raw, err := base64.RawURLEncoding.DecodeString(s)
@@ -614,7 +618,7 @@ func TestTokensAreCheckedProperly(t *testing.T) {
 	wantError(t, anon.get("/api/v1/auth/me?token="+good), 401, "authentication required")
 
 	// a perfectly signed token for a player that does not exist gets nothing
-	ghost, _ := auth.IssueToken(secret, 999999999, time.Hour, time.Now())
+	ghost, _ := auth.IssueToken(secret, 999999999, 0, time.Hour, time.Now())
 	if r := me("Bearer " + ghost); r.Status == 200 || r.Status >= 500 {
 		t.Errorf("a token for a missing player: HTTP %d %s", r.Status, r.Raw)
 	}

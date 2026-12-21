@@ -3,6 +3,7 @@ package db
 import (
 	"fmt"
 	"log"
+	"log/slog"
 	"net/url"
 	"os"
 	"regexp"
@@ -35,6 +36,7 @@ func Open(dsn string) (*gorm.DB, error) {
 			SlowThreshold:             300 * time.Millisecond,
 			LogLevel:                  logger.Warn,
 			IgnoreRecordNotFoundError: true, // "no such row" is a normal answer, not an error
+			ParameterizedQueries:      true, // never write emails or password hashes to the log
 		}),
 	})
 }
@@ -94,7 +96,7 @@ func Connect(cfg *config.Config) (*gorm.DB, error) {
 			break
 		}
 		if attempt < connectAttempts {
-			log.Printf("database not ready (attempt %d/%d): %v", attempt, connectAttempts, err)
+			slog.Warn("database not ready", "attempt", attempt, "of", connectAttempts, "error", err)
 			time.Sleep(connectDelay)
 		}
 	}
@@ -132,5 +134,17 @@ func Migrate(g *gorm.DB) error {
 	); err != nil {
 		return fmt.Errorf("database migration failed: %w", err)
 	}
+	for _, statement := range pagingIndexes {
+		if err := g.Exec(statement).Error; err != nil {
+			return fmt.Errorf("database migration failed: %w", err)
+		}
+	}
 	return nil
+}
+
+// pagingIndexes serve "this player's rows, newest first", which every list in the API asks for.
+var pagingIndexes = []string{
+	`CREATE INDEX IF NOT EXISTS idx_transactions_empire_newest ON transactions (empire_id, created_at DESC, id DESC)`,
+	`CREATE INDEX IF NOT EXISTS idx_legal_cases_empire_newest ON legal_cases (empire_id, created_at DESC, id DESC)`,
+	`CREATE INDEX IF NOT EXISTS idx_dea_threats_empire_newest ON dea_threats (empire_id, created_at DESC, id DESC)`,
 }

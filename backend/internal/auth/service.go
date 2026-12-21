@@ -53,13 +53,17 @@ var (
 
 type Claims struct {
 	UserID uint `json:"user_id"`
+	// Version must match the user's TokenVersion. Tokens from before versions existed have none,
+	// which reads as 0: the version every account starts with.
+	Version int `json:"ver,omitempty"`
 	jwt.RegisteredClaims
 }
 
-// IssueToken signs an HS256 token that expires ttl after now.
-func IssueToken(secret []byte, userID uint, ttl time.Duration, now time.Time) (string, error) {
+// IssueToken signs an HS256 token for one version of the account that expires ttl after now.
+func IssueToken(secret []byte, userID uint, version int, ttl time.Duration, now time.Time) (string, error) {
 	claims := Claims{
-		UserID: userID,
+		UserID:  userID,
+		Version: version,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    Issuer,
 			Subject:   fmt.Sprint(userID),
@@ -116,10 +120,8 @@ func (in *RegisterInput) Validate() []string {
 		problems = append(problems, "email must be a valid email address")
 	}
 
-	if n := len(in.Password); utf8.RuneCountInString(in.Password) < MinPasswordLen {
-		problems = append(problems, fmt.Sprintf("password must be at least %d characters", MinPasswordLen))
-	} else if n > MaxPasswordBytes {
-		problems = append(problems, fmt.Sprintf("password must be at most %d bytes", MaxPasswordBytes))
+	if problem := passwordProblem("password", in.Password); problem != "" {
+		problems = append(problems, problem)
 	}
 
 	if utf8.RuneCountInString(in.Alias) > MaxAliasLen {
@@ -129,6 +131,17 @@ func (in *RegisterInput) Validate() []string {
 		in.Alias = in.Username
 	}
 	return problems
+}
+
+// passwordProblem describes what is wrong with a new password, or returns "".
+func passwordProblem(field, password string) string {
+	switch {
+	case utf8.RuneCountInString(password) < MinPasswordLen:
+		return fmt.Sprintf("%s must be at least %d characters", field, MinPasswordLen)
+	case len(password) > MaxPasswordBytes:
+		return fmt.Sprintf("%s must be at most %d bytes", field, MaxPasswordBytes)
+	}
+	return ""
 }
 
 // Register creates a user. Call Validate first.

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,15 @@ func env(pairs ...string) func(string) string {
 func valid(extra ...string) func(string) string {
 	base := []string{"DATABASE_URL", "postgres://u:p@localhost:5432/db", "JWT_SECRET", goodSecret}
 	return env(append(base, extra...)...)
+}
+
+func mustLoad(t *testing.T, get func(string) string) *Config {
+	t.Helper()
+	cfg, err := LoadFrom(get)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
 }
 
 func mustFail(t *testing.T, get func(string) string, wants ...string) {
@@ -233,5 +243,29 @@ func TestCurrentFallsBackToDefaultsAndCanBeSet(t *testing.T) {
 	Set(custom)
 	if Current().AnthropicModel != "custom" {
 		t.Error("Current() should return the installed config")
+	}
+}
+
+func TestLoggingSettings(t *testing.T) {
+	cfg := mustLoad(t, valid())
+	if cfg.LogFormat != "text" || cfg.LogLevel != slog.LevelInfo {
+		t.Errorf("development defaults: %q %v", cfg.LogFormat, cfg.LogLevel)
+	}
+	if cfg = mustLoad(t, valid("APP_ENV", "production", "COOKIE_SECURE", "true")); cfg.LogFormat != "json" {
+		t.Errorf("production logs should be JSON, got %q", cfg.LogFormat)
+	}
+	if cfg = mustLoad(t, valid("LOG_FORMAT", "JSON", "LOG_LEVEL", "Warn")); cfg.LogFormat != "json" || cfg.LogLevel != slog.LevelWarn {
+		t.Errorf("not applied: %q %v", cfg.LogFormat, cfg.LogLevel)
+	}
+	mustFail(t, valid("LOG_FORMAT", "xml"), "LOG_FORMAT")
+	mustFail(t, valid("LOG_LEVEL", "loud"), "LOG_LEVEL")
+}
+
+func TestTheWriteTimeoutLeavesRoomForSaul(t *testing.T) {
+	if got := mustLoad(t, valid()).WriteTimeout(); got != time.Minute {
+		t.Errorf("default: %v", got)
+	}
+	if got := mustLoad(t, valid("ANTHROPIC_TIMEOUT_SEC", "120")).WriteTimeout(); got <= 120*time.Second {
+		t.Errorf("the server would hang up before Saul answers: %v", got)
 	}
 }

@@ -54,7 +54,7 @@ func bearer(token string) func(*http.Request) {
 
 func validToken(t *testing.T) string {
 	t.Helper()
-	token, err := auth.IssueToken([]byte(testSecret), 42, time.Hour, time.Now())
+	token, err := auth.IssueToken([]byte(testSecret), 42, 0, time.Hour, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func goodClaims() auth.Claims {
 // ------------------------------------------------------------------- JWT
 
 func TestJWTAcceptsBearerAndCookie(t *testing.T) {
-	r := newRouter(JWTAuth(testConfig()))
+	r := newRouter(JWTAuth(testConfig(), anySession))
 	token := validToken(t)
 
 	for name, mutate := range map[string]func(*http.Request){
@@ -97,7 +97,7 @@ func TestJWTAcceptsBearerAndCookie(t *testing.T) {
 }
 
 func TestJWTRejectsMissingAndMalformedCredentials(t *testing.T) {
-	r := newRouter(JWTAuth(testConfig()))
+	r := newRouter(JWTAuth(testConfig(), anySession))
 	token := validToken(t)
 
 	cases := map[string]func(*http.Request){
@@ -119,7 +119,7 @@ func TestJWTRejectsMissingAndMalformedCredentials(t *testing.T) {
 }
 
 func TestJWTRejectsBadTokens(t *testing.T) {
-	r := newRouter(JWTAuth(testConfig()))
+	r := newRouter(JWTAuth(testConfig(), anySession))
 	key := []byte(testSecret)
 
 	expired := goodClaims()
@@ -149,7 +149,7 @@ func TestJWTRejectsBadTokens(t *testing.T) {
 }
 
 func TestJWTErrorsUseTheStandardEnvelope(t *testing.T) {
-	r := newRouter(JWTAuth(testConfig()))
+	r := newRouter(JWTAuth(testConfig(), anySession))
 	w := send(r, http.MethodGet, "", nil)
 	var resp response.APIResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {

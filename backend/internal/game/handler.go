@@ -1,7 +1,7 @@
 package game
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -22,7 +22,7 @@ func RegisterPublicRoutes(rg *gin.RouterGroup) {
 func stateHandler(c *gin.Context) {
 	state, err := GetState(c.Request.Context(), c.GetUint(auth.UserIDKey))
 	if err != nil {
-		log.Printf("game: state: %v", err)
+		slog.ErrorContext(c.Request.Context(), "game state failed", "error", err)
 		response.Fail(c, http.StatusInternalServerError, "the game state is unavailable")
 		return
 	}
@@ -32,7 +32,7 @@ func stateHandler(c *gin.Context) {
 func statsHandler(c *gin.Context) {
 	stats, err := GetStats()
 	if err != nil {
-		log.Printf("game: stats: %v", err)
+		slog.ErrorContext(c.Request.Context(), "game stats failed", "error", err)
 		response.Fail(c, http.StatusInternalServerError, "statistics are unavailable")
 		return
 	}

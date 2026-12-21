@@ -40,18 +40,21 @@ func New(cfg *config.Config) *gin.Engine {
 	}
 	_ = r.SetTrustedProxies(proxies)
 
-	r.Use(gin.Recovery())
-	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{"/healthz"}}))
+	r.Use(middleware.RequestID(), middleware.AccessLog("/healthz", "/livez"), middleware.Recover())
 	r.Use(middleware.SecurityHeaders())
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     cfg.CORSOrigins,
-		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Authorization", "Content-Type"},
+		AllowOrigins: cfg.CORSOrigins,
+		AllowMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowHeaders: []string{"Authorization", "Content-Type"},
+		// Without this a browser hides these headers from the web client.
+		ExposeHeaders:    []string{"Retry-After", middleware.RequestIDHeader},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}))
 
 	r.GET("/healthz", healthHandler)
+	// Only "the process answers": a restart does not cure a database that is down.
+	r.GET("/livez", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	r.NoRoute(func(c *gin.Context) { response.Fail(c, http.StatusNotFound, "route not found") })
 	r.NoMethod(func(c *gin.Context) { response.Fail(c, http.StatusMethodNotAllowed, "method not allowed") })
 
@@ -64,11 +67,12 @@ func New(cfg *config.Config) *gin.Engine {
 	)
 
 	authHandler := auth.NewHandler(cfg)
-	authHandler.Public(api, middleware.RateLimit(cfg.RateAuthPerMin, time.Minute))
+	authLimit := middleware.RateLimit(cfg.RateAuthPerMin, time.Minute)
+	authHandler.Public(api, authLimit)
 	game.RegisterPublicRoutes(api)
 
-	protected := api.Group("", middleware.JWTAuth(cfg))
-	authHandler.Protected(protected)
+	protected := api.Group("", middleware.JWTAuth(cfg, auth.CheckSession))
+	authHandler.Protected(protected, authLimit)
 	game.RegisterRoutes(protected)
 	empire.RegisterRoutes(protected)
 	dea.RegisterRoutes(protected)

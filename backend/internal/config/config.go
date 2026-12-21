@@ -6,6 +6,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/url"
 	"os"
@@ -44,9 +45,18 @@ type Config struct {
 	RateAuthPerMin  int
 	RateLegalPerMin int
 	RateAPIPerMin   int
+
+	LogLevel  slog.Level
+	LogFormat string // "text" or "json"
 }
 
 func (c *Config) IsProduction() bool { return c.Env == "production" }
+
+// WriteTimeout is how long the server may take to answer one request. It always leaves room for
+// the slowest thing a request can wait for: Saul.
+func (c *Config) WriteTimeout() time.Duration {
+	return max(60*time.Second, c.AnthropicTimeout+15*time.Second)
+}
 
 // SaulConfigured reports whether an Anthropic API key is available.
 func (c *Config) SaulConfigured() bool { return c.AnthropicAPIKey != "" }
@@ -68,6 +78,8 @@ func Defaults() *Config {
 		RateAuthPerMin:   10,
 		RateLegalPerMin:  5,
 		RateAPIPerMin:    240,
+		LogLevel:         slog.LevelInfo,
+		LogFormat:        "text",
 	}
 }
 
@@ -94,6 +106,24 @@ func LoadFrom(get func(string) string) (*Config, error) {
 			bad("APP_ENV must be 'development' or 'production' (got %q)", v)
 		} else {
 			cfg.Env = v
+		}
+	}
+	if cfg.IsProduction() {
+		cfg.LogFormat = "json"
+	}
+	if v := strings.ToLower(val("LOG_FORMAT")); v != "" {
+		if v != "text" && v != "json" {
+			bad("LOG_FORMAT must be 'text' or 'json' (got %q)", v)
+		} else {
+			cfg.LogFormat = v
+		}
+	}
+	if v := strings.ToLower(val("LOG_LEVEL")); v != "" {
+		levels := map[string]slog.Level{"debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError}
+		if level, ok := levels[v]; !ok {
+			bad("LOG_LEVEL must be debug, info, warn or error (got %q)", v)
+		} else {
+			cfg.LogLevel = level
 		}
 	}
 

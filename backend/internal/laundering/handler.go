@@ -2,7 +2,7 @@ package laundering
 
 import (
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -26,7 +26,7 @@ func fail(c *gin.Context, err error) {
 	case errors.Is(err, empire.ErrFrontClosed):
 		response.Fail(c, http.StatusConflict, err.Error())
 	default:
-		log.Printf("laundering: %v", err)
+		slog.ErrorContext(c.Request.Context(), "laundering request failed", "error", err)
 		response.Fail(c, http.StatusInternalServerError, "the money got lost on the way")
 	}
 }

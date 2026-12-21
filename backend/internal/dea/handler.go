@@ -2,7 +2,7 @@ package dea
 
 import (
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -23,7 +23,7 @@ func fail(c *gin.Context, err error) {
 		response.Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	log.Printf("dea: %v", err)
+	slog.ErrorContext(c.Request.Context(), "dea request failed", "error", err)
 	response.Fail(c, http.StatusInternalServerError, "the DEA files are unavailable")
 }
 

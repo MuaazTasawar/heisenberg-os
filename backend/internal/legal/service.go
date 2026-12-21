@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -177,7 +177,7 @@ func askClaude(ctx context.Context, cfg *config.Config, charge, evidence, player
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.AnthropicBaseURL+"/v1/messages", bytes.NewReader(body))
 	if err != nil {
-		log.Printf("legal: cannot build the request: %v", err)
+		slog.ErrorContext(ctx, "legal: cannot build the request", "error", err)
 		return "", ErrUpstream
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -187,22 +187,22 @@ func askClaude(ctx context.Context, cfg *config.Config, charge, evidence, player
 	client := &http.Client{Timeout: cfg.AnthropicTimeout}
 	resp, err := client.Do(req)
 	if err != nil {
-		log.Printf("legal: the Claude API call failed: %v", err)
+		slog.ErrorContext(ctx, "legal: the Claude API call failed", "error", err)
 		return "", ErrUpstream
 	}
 	defer resp.Body.Close()
 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxUpstreamBytes+1))
 	if err != nil {
-		log.Printf("legal: reading the Claude API reply failed: %v", err)
+		slog.ErrorContext(ctx, "legal: reading the Claude API reply failed", "error", err)
 		return "", ErrUpstream
 	}
 	if len(data) > maxUpstreamBytes {
-		log.Printf("legal: the Claude API reply is larger than %d bytes", maxUpstreamBytes)
+		slog.ErrorContext(ctx, "legal: the Claude API reply is too large", "max_bytes", maxUpstreamBytes)
 		return "", ErrUpstream
 	}
 	if resp.StatusCode != http.StatusOK {
-		log.Printf("legal: the Claude API answered HTTP %d%s", resp.StatusCode, errorType(data))
+		slog.ErrorContext(ctx, "legal: the Claude API refused", "status", resp.StatusCode, "type", errorType(data))
 		return "", ErrUpstream
 	}
 
@@ -213,7 +213,7 @@ func askClaude(ctx context.Context, cfg *config.Config, charge, evidence, player
 		} `json:"content"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil {
-		log.Printf("legal: the Claude API reply is not JSON: %v", err)
+		slog.ErrorContext(ctx, "legal: the Claude API reply is not JSON", "error", err)
 		return "", ErrUpstream
 	}
 	var text strings.Builder
@@ -223,7 +223,7 @@ func askClaude(ctx context.Context, cfg *config.Config, charge, evidence, player
 		}
 	}
 	if strings.TrimSpace(text.String()) == "" {
-		log.Print("legal: the Claude API reply has no text")
+		slog.ErrorContext(ctx, "legal: the Claude API reply has no text")
 		return "", ErrUpstream
 	}
 	return text.String(), nil
@@ -236,10 +236,8 @@ func errorType(data []byte) string {
 			Type string `json:"type"`
 		} `json:"error"`
 	}
-	if json.Unmarshal(data, &e) == nil && e.Error.Type != "" {
-		return " (" + e.Error.Type + ")"
-	}
-	return ""
+	_ = json.Unmarshal(data, &e)
+	return e.Error.Type
 }
 
 // ------------------------------------------------------------------------ consulting

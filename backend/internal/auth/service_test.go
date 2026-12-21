@@ -26,7 +26,7 @@ func init() { bcryptCost = bcrypt.MinCost } // keep the tests fast
 // ------------------------------------------------------------------ tokens
 
 func TestTokenRoundTrip(t *testing.T) {
-	token, err := IssueToken([]byte(testSecret), 7, time.Hour, time.Now())
+	token, err := IssueToken([]byte(testSecret), 7, 0, time.Hour, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +332,7 @@ func handlerRouter(cfg *config.Config) *gin.Engine {
 		c.Set(UserIDKey, claims.UserID)
 		c.Next()
 	})
-	h.Protected(protected)
+	h.Protected(protected, func(c *gin.Context) { c.Next() })
 	return r
 }
 

@@ -2,7 +2,7 @@ package legal
 
 import (
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -35,7 +35,7 @@ func fail(c *gin.Context, err error) {
 	case errors.Is(err, ErrUpstream):
 		response.Fail(c, http.StatusBadGateway, err.Error())
 	default:
-		log.Printf("legal: %v", err)
+		slog.ErrorContext(c.Request.Context(), "legal request failed", "error", err)
 		response.Fail(c, http.StatusInternalServerError, "the legal files are unavailable")
 	}
 }
