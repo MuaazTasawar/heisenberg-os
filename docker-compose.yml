@@ -5,13 +5,26 @@
 #
 # Host ports differ from the usual dev servers on purpose (web 3100, API 8180), so this stack
 # and `npm run dev` / `go run` can run side by side. The database is not published at all.
+#
+# For a real server with HTTPS see docker-compose.prod.yml.
 name: heisenberg-os-stack
+
+# Our own containers need no Linux privileges and never write to their image.
+x-hardened: &hardened
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: [/tmp]
 
 services:
   postgres:
     image: postgres:16-alpine
     container_name: hos-postgres
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    mem_limit: 512m
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (letters and digits only)}"
@@ -27,20 +40,24 @@ services:
     networks: [data]
 
   ml-service:
+    <<: *hardened
     build: ./ml-service
     image: heisenberg-os/ml-service:local
     container_name: hos-ml
-    restart: unless-stopped
+    mem_limit: 1g
     environment:
       # Empty disables the check (local development only). Must equal the API's ML_API_KEY.
       ML_API_KEY: ${ML_API_KEY:-}
     networks: [ml]
 
   backend:
+    <<: *hardened
     build: ./backend
     image: heisenberg-os/backend:local
     container_name: hos-backend
-    restart: unless-stopped
+    mem_limit: 256m
+    # Longer than ANTHROPIC_TIMEOUT_SEC, so a consultation in progress is answered before the API stops.
+    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -62,12 +79,14 @@ services:
       RATE_LIMIT_AUTH_PER_MIN: ${RATE_LIMIT_AUTH_PER_MIN:-10}
       RATE_LIMIT_LEGAL_PER_MIN: ${RATE_LIMIT_LEGAL_PER_MIN:-5}
       RATE_LIMIT_API_PER_MIN: ${RATE_LIMIT_API_PER_MIN:-240}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "${HOS_API_PORT:-8180}:8080"
     # public: reachable from the host and the internet (Saul); data and ml: private networks.
     networks: [public, data, ml]
 
   web:
+    <<: *hardened
     build:
       context: ./web
       args:
@@ -75,7 +94,7 @@ services:
         NEXT_PUBLIC_API_URL: http://localhost:${HOS_API_PORT:-8180}/api/v1
     image: heisenberg-os/web:local
     container_name: hos-web
-    restart: unless-stopped
+    mem_limit: 512m
     depends_on:
       backend:
         condition: service_healthy

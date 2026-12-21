@@ -10,6 +10,9 @@ venv/
 *.pem
 *.key
 
+# --- database backups (scripts/backup-db.sh) ---
+backups/
+
 # --- build output ---
 build/
 dist/

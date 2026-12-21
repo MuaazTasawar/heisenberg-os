@@ -1,0 +1,73 @@
+# Heisenberg OS in production: the stack of docker-compose.yml behind a Caddy reverse proxy that
+# gets and renews the HTTPS certificate by itself.
+#
+#   cp deploy/production.env.example .env      then fill it in
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
+#
+# Only Caddy is reachable from outside. The web client and the API share one domain
+# (https://DOMAIN/ and https://DOMAIN/api/v1), so the web image works for any domain.
+# Needs Docker Compose 2.24 or newer (for !reset).
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    container_name: hos-caddy
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    environment:
+      HOS_DOMAIN: "${HOS_DOMAIN:?Set HOS_DOMAIN in .env, for example game.example.com}"
+    ports:
+      - "${HOS_HTTP_PORT:-80}:80"
+      - "${HOS_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - hos-caddy-data:/data # certificates: keep this volume
+      - hos-caddy-config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+    networks: [public]
+
+  postgres:
+    logging: *logging
+
+  ml-service:
+    environment:
+      ML_API_KEY: "${ML_API_KEY:?Set ML_API_KEY in .env (openssl rand -hex 16)}"
+    logging: *logging
+
+  backend:
+    ports: !reset []
+    environment:
+      APP_ENV: production
+      COOKIE_SECURE: "true"
+      # The exact address in the browser's address bar.
+      CORS_ALLOWED_ORIGINS: ${HOS_PUBLIC_ORIGIN:-https://${HOS_DOMAIN}}
+      # Caddy is the only way in, so the client address it reports can be trusted.
+      TRUSTED_PROXIES: ${HOS_SUBNET:-10.213.77.0/24}
+    logging: *logging
+
+  web:
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: /api/v1
+    image: heisenberg-os/web:production
+    ports: !reset []
+    logging: *logging
+
+networks:
+  public:
+    ipam:
+      config:
+        - subnet: ${HOS_SUBNET:-10.213.77.0/24}
+
+volumes:
+  hos-caddy-data:
+  hos-caddy-config:

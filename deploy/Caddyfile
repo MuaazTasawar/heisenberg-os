@@ -1,0 +1,23 @@
+# Used by docker-compose.prod.yml. Caddy obtains the certificate for HOS_DOMAIN automatically
+# (ports 80 and 443 have to be reachable from the internet) and redirects HTTP to HTTPS.
+# HOS_DOMAIN=localhost gives a self-signed certificate, for a rehearsal on your own computer.
+{
+	admin off
+}
+
+{$HOS_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# The API. /healthz and /livez are not forwarded: they are for Docker, not for visitors.
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
