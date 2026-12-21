@@ -111,7 +111,9 @@ class ApiService {
 
   Future<Object?> get(String path, {Map<String, Object?>? query}) => _send('GET', path, query: query);
 
-  Future<Object?> post(String path, [Object? body]) => _send('POST', path, body: body);
+  /// [timeout] replaces the usual one, for the few requests that take long by nature.
+  Future<Object?> post(String path, [Object? body, Duration? timeout]) =>
+      _send('POST', path, body: body, timeout: timeout);
 
   Future<Object?> delete(String path) => _send('DELETE', path);
 
@@ -128,7 +130,7 @@ class ApiService {
     return params.isEmpty ? uri : uri.replace(queryParameters: params);
   }
 
-  Future<Object?> _send(String method, String path, {Map<String, Object?>? query, Object? body}) async {
+  Future<Object?> _send(String method, String path, {Map<String, Object?>? query, Object? body, Duration? timeout}) async {
     final uri = _uri(path, query);
     final headers = <String, String>{'Accept': 'application/json'};
     final token = await _tokens.read();
@@ -136,7 +138,7 @@ class ApiService {
 
     final http.Response response;
     try {
-      response = await _dispatch(method, uri, headers, body).timeout(timeout);
+      response = await _dispatch(method, uri, headers, body).timeout(timeout ?? this.timeout);
     } on TimeoutException {
       throw const ApiException(ApiErrorKind.timeout, 'The server took too long to answer. Please try again.');
     } on SocketException {

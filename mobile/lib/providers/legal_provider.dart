@@ -70,17 +70,25 @@ class LegalProvider extends SafeNotifier {
     notifyListeners();
   }
 
+  /// Saul thinks for as long as the server lets him (at most 120 seconds). Giving up earlier would
+  /// show an error for a consultation that the server still finishes and stores.
+  static const Duration consultTimeout = Duration(seconds: 130);
+
   /// Asks Saul. Empty optional parts are left out. Throws [ApiException] with Saul's own words
   /// when he cannot be reached (for example "Saul is not available (no API key configured)").
   Future<LegalCase> consult({required String charge, String evidence = '', String situation = ''}) async {
     final trimmedEvidence = evidence.trim();
     final trimmedSituation = situation.trim();
     final saved = parseData(
-      await _api.post('/legal/consult', <String, Object?>{
-        'charge': charge.trim(),
-        if (trimmedEvidence.isNotEmpty) 'evidence': trimmedEvidence,
-        if (trimmedSituation.isNotEmpty) 'player_context': trimmedSituation,
-      }),
+      await _api.post(
+        '/legal/consult',
+        <String, Object?>{
+          'charge': charge.trim(),
+          if (trimmedEvidence.isNotEmpty) 'evidence': trimmedEvidence,
+          if (trimmedSituation.isNotEmpty) 'player_context': trimmedSituation,
+        },
+        consultTimeout,
+      ),
       LegalCase.fromJson,
     );
     await reload();

@@ -265,6 +265,15 @@ void main() {
       await expectLater(service.get('/x'), throwsA(apiError(ApiErrorKind.timeout, message: 'The server took too long to answer. Please try again.')));
     });
 
+    test('a slow request may be given more time than the others', () async {
+      final service = serviceFor((request) async {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        return answer(ok(1));
+      }, timeout: const Duration(milliseconds: 30));
+      await expectLater(service.post('/x', null), throwsA(apiError(ApiErrorKind.timeout)));
+      expect(await service.post('/x', null, const Duration(seconds: 5)), 1);
+    });
+
     test('are malformed when a success is not an envelope', () async {
       final text = serviceFor((request) async => http.Response('hello', 200));
       await expectLater(text.get('/x'), throwsA(apiError(ApiErrorKind.malformed, status: 200)));

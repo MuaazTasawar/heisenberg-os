@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- allowBackup is off: the sign-in token must not travel to a cloud backup. -->
     <application
-        android:label="mobile"
+        android:allowBackup="false"
+        android:label="Heisenberg OS"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

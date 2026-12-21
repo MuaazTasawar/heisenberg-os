@@ -42,11 +42,38 @@ flutter run --dart-define=API_BASE_URL=http://192.168.1.5:8080/api/v1
 The API accepts requests without an `Origin` header, which is what a native app sends, so no CORS
 setting is needed for the phone.
 
+## Build a release
+
+1. Create a signing key once, and keep it (and its passwords) somewhere safe. An app signed with a
+   different key cannot update an installed one.
+
+   ```bash
+   keytool -genkey -v -keystore android/release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias heisenberg
+   ```
+
+2. Describe it in `android/key.properties`. Both files are git-ignored.
+
+   ```properties
+   storeFile=release.jks
+   storePassword=...
+   keyAlias=heisenberg
+   keyPassword=...
+   ```
+
+3. Build with the public `https://` address of the API. Without it the app looks for the API on the
+   emulator's `10.0.2.2` and cannot connect.
+
+   ```bash
+   flutter build appbundle --dart-define=API_BASE_URL=https://game.example.com/api/v1
+   ```
+
+Without `key.properties` a release build is signed with the debug key, which the stores refuse.
+
 ## Check it
 
 ```bash
 flutter analyze    # must say: No issues found!  (info-level findings fail it too)
-flutter test       # 217 tests
+flutter test       # 218 tests
 ```
 
 ## How it is built
