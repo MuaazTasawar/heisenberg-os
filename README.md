@@ -81,8 +81,11 @@ script (`scripts/verify-all.ps1`) runs every test suite of every part.
   the player's empire row locked, so two simultaneous requests can never overdraw an account or
   lose an update (there are tests that fire them at the same time).
 - **Tested end to end.** Go integration tests run against a real PostgreSQL schema; the ML service
-  has 117 tests; the web client has 325; the mobile client has 218; and a smoke test plays a short
+  has 117 tests; the web client has 340; the mobile client has 229; a browser suite runs against the stack; and a smoke test plays a short
   game against the running Docker stack. All of it runs in CI on every push.
+- **Operable.** Versioned SQL migrations that refuse an edited or unknown schema; Prometheus metrics
+  for requests, game events, the ML service, Claude and email, with ready-made alert rules; password
+  reset by email; account deletion and data export, as app stores and the GDPR ask for.
 - **Readable errors.** Every failure is a short sentence the player can act on, never a stack
   trace, never a provider's raw message.
 
@@ -107,16 +110,23 @@ over HTTPS), after a short demo game played through the real API.
 | --- | --- |
 | ![Launder page](docs/screenshots/web-launder.png) | ![DEA page](docs/screenshots/web-dea.png) |
 
-| Saul and the case files | Account and sessions |
+| Saul and the case files | Account, privacy and deletion |
 | --- | --- |
 | ![Legal page](docs/screenshots/web-legal.png) | ![Account page](docs/screenshots/web-account.png) |
+
+| The leaderboard | Choosing a new password from the emailed link |
+| --- | --- |
+| ![Leaderboard page](docs/screenshots/web-leaderboard.png) | ![Reset password page](docs/screenshots/web-reset-password.png) |
 
 | Sign in | Register |
 | --- | --- |
 | ![Sign-in page](docs/screenshots/web-login.png) | ![Registration page](docs/screenshots/web-register.png) |
 
 Saul's answer in these pictures comes from a local stand-in for the Claude API, so that taking them
-needs no API key. With `ANTHROPIC_API_KEY` set, Claude writes it.
+needs no API key. With `ANTHROPIC_API_KEY` set, Claude writes it. The leaderboard and the reset page
+were taken from the development stack; the rival empires on the leaderboard are demo players whose
+standings were set directly in the database, and the reset page was opened from a real email that
+Mailpit caught.
 
 ### Mobile client
 
@@ -130,6 +140,10 @@ system bars and fonts look slightly different.
 | Front businesses | Launder money | DEA file | Call Saul |
 | --- | --- | --- | --- |
 | <img src="docs/screenshots/mobile-fronts.png" alt="Mobile: Front businesses" width="200"> | <img src="docs/screenshots/mobile-launder.png" alt="Mobile: Launder money" width="200"> | <img src="docs/screenshots/mobile-dea.png" alt="Mobile: DEA file" width="200"> | <img src="docs/screenshots/mobile-legal.png" alt="Mobile: Call Saul" width="200"> |
+
+| Leaderboard | Account | Forgot password |
+| --- | --- | --- |
+| <img src="docs/screenshots/mobile-leaderboard.png" alt="Mobile: Leaderboard" width="200"> | <img src="docs/screenshots/mobile-account.png" alt="Mobile: Account" width="200"> | <img src="docs/screenshots/mobile-forgot-password.png" alt="Mobile: Forgot password" width="200"> |
 
 ---
 
@@ -936,6 +950,12 @@ curl -s $API/launder -H "Authorization: Bearer $TOKEN" \
 | `RATE_LIMIT_AUTH_PER_MIN` | `10` | register, login and password change, per client IP; `0` turns it off |
 | `RATE_LIMIT_LEGAL_PER_MIN` | `5` | Saul, per client IP |
 | `RATE_LIMIT_API_PER_MIN` | `240` | everything under `/api/v1`, per client IP |
+| `METRICS_PORT` | `9090` | Prometheus metrics at `/metrics` on their own port; `off` disables them. Never publish this port. |
+| `SMTP_HOST` | empty | the mail server for password reset emails; empty turns password reset off (`503`) |
+| `SMTP_PORT`, `SMTP_TLS` | `587`, `starttls` | `starttls`, `tls` (usually port 465) or `none` (local test servers only; refused in production with a password) |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | empty | the mail server account |
+| `MAIL_FROM` | **required with `SMTP_HOST`** | the sender, for example `Heisenberg OS <no-reply@example.com>` |
+| `PUBLIC_WEB_URL` | the first `CORS_ALLOWED_ORIGINS` entry | where reset links point; must be `https` in production when mail is on |
 
 ### ML service
 
@@ -961,6 +981,9 @@ curl -s $API/launder -H "Authorization: Bearer $TOKEN" \
 | `HOS_PUBLIC_ORIGIN` | `https://HOS_DOMAIN` | production only: needed when the site is not on port 443 |
 | `HOS_SUBNET` | `10.213.77.0/24` | production only: the network whose proxy the API trusts |
 | `RATE_LIMIT_*` | as above | passed through to the API |
+| `SMTP_*`, `MAIL_FROM`, `PUBLIC_WEB_URL` | as above | email; with the `mail` profile use `SMTP_HOST=mailpit`, `SMTP_PORT=1025`, `SMTP_TLS=none` |
+| `HOS_MAILPIT_PORT`, `HOS_PROMETHEUS_PORT` | `8025`, `9091` | Mailpit and Prometheus on `127.0.0.1` (profiles `mail` and `monitoring`) |
+| `PROMETHEUS_RETENTION` | `15d` | how long Prometheus keeps metrics |
 
 The web build argument `NEXT_PUBLIC_API_URL` and the API's `CORS_ALLOWED_ORIGINS` are derived by
 the compose file from `HOS_API_PORT` and `HOS_WEB_PORT`.
@@ -1022,7 +1045,14 @@ exactly as if it did not exist.
 | `POST /auth/logout-all` | yes | ends every session of the player, this one included |
 | `POST /auth/password` | yes, auth limit | `current_password`, `new_password`; ends every other session and answers like a sign-in |
 | `GET /auth/me` | yes | the signed-in player |
+| `PATCH /auth/me` | yes | `leaderboard_hidden`: show or hide the player on the leaderboard |
+| `POST /auth/password-reset` | public, auth limit | `email`; emails a reset link (`202` whether or not the account exists; at most one a minute per account; `503` without a mail server) |
+| `POST /auth/password-reset/confirm` | public, auth limit | `token`, `new_password`; the link works once, for 30 minutes, and ends every session |
+| `GET /auth/account/export` | yes | everything stored about the player, as JSON (GDPR access and portability) |
+| `DELETE /auth/account` | yes, auth limit | `password`; deletes the account and all its records for good |
 | `GET /stats` | public | numbers of the whole game, cached for 30 seconds |
+| `GET /leaderboard` | public | the top 25 empires by territory, then clean money: aliases only, cached for 30 seconds |
+| `GET /leaderboard/me` | yes | the player's own rank (`null` while hidden) and the number of ranked empires |
 | `GET /game/state` | yes | empire, DEA threat, latest legal cases and the game `rules` in one call |
 | `GET /empire` | yes | the player's empire (created on first use) |
 | `POST /empire/cook` | yes | cook a batch |
@@ -1244,11 +1274,19 @@ allow inline scripts, because Next.js puts them into prerendered pages.
 
 | Suite | Tool | Count | What it covers |
 | --- | --- | --- | --- |
-| Backend | `go test` against a real PostgreSQL schema | 13 packages | rules, handlers, middleware, sessions, logging, concurrency, a whole player journey through the router |
+| Backend | `go test` against a real PostgreSQL schema | 15 packages | rules, handlers, middleware, sessions, logging, concurrency, migrations, email, metrics, password reset, deletion, the leaderboard, a whole player journey through the router |
 | ML service | pytest | 117 tests | models, validation limits, API key, evidence store |
-| Web | Vitest, Testing Library | 325 tests in 26 files | forms, every page, the API client, helpers, the chart series |
-| Mobile | `flutter test` | 218 tests | models, providers, validators, API client, widget smoke tests |
+| Web | Vitest, Testing Library | 340 tests in 29 files | forms, every page, the API client, helpers, the chart series |
+| Mobile | `flutter test` | 229 tests | models, providers, validators, API client, widget smoke tests |
 | Smoke test | `scripts/smoke-test.ps1` | 23 checks | a short game against the running Docker stack, including that the API really uses the ML service |
+| Browser | Playwright (`web/e2e`) | 7 tests, 10 runs (3 again at phone size) | in a real browser against the running stack: registration and every page (also at phone size), the leaderboard, data export, account deletion, and password reset through the email Mailpit caught |
+
+The browser tests need the stack and, for the password reset, the `mail` profile:
+
+```powershell
+docker compose --profile mail up -d --build --wait      # with SMTP_HOST=mailpit, SMTP_PORT=1025, SMTP_TLS=none and a higher RATE_LIMIT_AUTH_PER_MIN in .env
+cd web; npx playwright install chromium; $env:E2E_BASE_URL = "http://localhost:3100"; npm run e2e
+```
 
 Run everything with one command:
 
@@ -1281,7 +1319,7 @@ flowchart LR
     B --> S
     M --> S
     W --> S
-    S["Docker stack<br/>build all images, start with health checks,<br/>smoke test with ML required,<br/>back up and restore the database, always stop"]
+    S["Docker stack<br/>build all images with Mailpit and Prometheus,<br/>smoke test with ML required, Playwright browser tests,<br/>Prometheus scrapes the API, alert rules valid,<br/>back up and restore the database, always stop"]
 ```
 
 `security.yml` checks the dependencies for known vulnerabilities (`govulncheck`, `npm audit`,
@@ -1313,7 +1351,35 @@ cp deploy/production.env.example .env      # then fill in the domain and the thr
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
 ```
 
-Run the same commands after `git pull` to update; migrations are additive and run at start-up.
+Run the same commands after `git pull` to update.
+
+**Database migrations** are SQL files in `backend/internal/db/migrations`, built into the API and
+applied at start-up, in order, in one transaction, under a PostgreSQL lock (so two starting
+instances cannot both apply them). `schema_migrations` records each one with a checksum. The API
+refuses to start when an applied migration was edited afterwards or when the database is newer than
+the code (a rollback to an older image). To migrate as a separate deploy step:
+`docker compose run --rm backend server migrate`. Databases from 1.1.0 and older are upgraded in
+place. Back up before every upgrade.
+
+**Email.** Password reset needs an SMTP server: set `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`
+and `MAIL_FROM` in `.env` (any provider works; use `SMTP_TLS=tls` for port 465). Without it the API
+starts, logs a warning and answers password reset requests with `503`. Reset links point to
+`PUBLIC_WEB_URL` (by default `https://HOS_DOMAIN`) and carry the token after `#`, so it never
+reaches a server log. For development, `docker compose --profile mail up -d` starts
+[Mailpit](https://mailpit.axllent.org) at http://localhost:8025, which catches every email.
+
+**Monitoring.** The API serves Prometheus metrics on port 9090 of a private Docker network:
+requests by route and status, latencies, game events (cooks, laundering, raids, sign-ups, deletions),
+calls to the ML service and to Claude, emails, and the database pool. `--profile monitoring` starts
+Prometheus with the rules in `deploy/prometheus/alerts.yml` (API down, error rate, latency,
+database pool, ML service, Claude, email) on `127.0.0.1:9091`; reach it from your computer with
+`ssh -L 9091:localhost:9091 your-server`. Prometheus only evaluates the rules: add an Alertmanager
+(see `deploy/prometheus/prometheus.yml`) to be paged.
+
+**Accounts.** Players can download everything stored about them and delete their account from the
+account page or the app. Deletion removes every row of the player in one transaction. The ML service
+keeps an in-memory evidence graph per empire id; it is never shown to anyone else (ids are not
+reused) and is gone at its next restart.
 
 To rehearse on your own computer, set `HOS_DOMAIN=localhost`. Caddy then uses a certificate the
 browser warns about. If ports 80 and 443 are taken, also set for example `HOS_HTTP_PORT=8088`,

@@ -4,6 +4,36 @@ The section 1.0.0 lists all notable changes compared with the project as it was 
 (the original scaffold plus its README). Dates are left out on purpose: the version is released
 as one piece. The tag `v1.0.0` carries the date.
 
+## 1.2.0
+
+No breaking changes for players. Operators: the API now manages the schema with versioned SQL
+migrations; a 1.1.0 database is upgraded in place at the first start. Back up before upgrading.
+
+### Added
+
+- **Password reset by email.** `POST /auth/password-reset` and `/confirm`, pages in the web client
+  (`/forgot-password`, `/reset-password`) and a screen in the app. Links work once, for 30 minutes,
+  carry the token after `#`, and end every session. The answer never reveals whether an account
+  exists, and an address gets at most one email a minute. SMTP settings: `SMTP_*`, `MAIL_FROM`,
+  `PUBLIC_WEB_URL`.
+- **Account deletion and data export.** `DELETE /auth/account` (with the password) removes the
+  player and every record for good; `GET /auth/account/export` returns everything stored as JSON.
+  Both on the account page of the web client; deletion also in the mobile app, as the app stores require.
+- **Leaderboard.** `GET /leaderboard` (public, top 25 by territory and clean money, aliases only) and
+  `GET /leaderboard/me`. Players can hide themselves (`PATCH /auth/me`). New pages in both clients.
+- **Versioned migrations** in `backend/internal/db/migrations`, applied in one transaction under an
+  advisory lock, with checksums; `server migrate` runs them on their own.
+- **Prometheus metrics** on `METRICS_PORT` (9090, private network only), and a `monitoring` Compose
+  profile with Prometheus and alert rules in `deploy/prometheus`.
+- **Mailpit** in a `mail` Compose profile for development.
+- **Browser tests** with Playwright in `web/e2e`, run by CI against the full stack together with a
+  check that Prometheus scrapes the API.
+
+### Changed
+
+- The API logs the schema version at start-up and warns when no mail server is configured.
+- The release version is built into the API image (`heisenberg_build_info`).
+
 ## 1.1.0
 
 No breaking changes: existing accounts, tokens and databases keep working.
