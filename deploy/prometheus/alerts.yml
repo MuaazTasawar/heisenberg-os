@@ -1,0 +1,67 @@
+# Alert rules. Each says what is wrong and where to look first; thresholds are a starting point.
+groups:
+  - name: heisenberg-api
+    rules:
+      - alert: APIDown
+        expr: up{job="backend"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: The API does not answer on its metrics port
+          description: "Check `docker compose ps backend` and `docker compose logs backend`."
+
+      - alert: APIServerErrors
+        expr: |
+          sum(rate(http_requests_total{job="backend",status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_requests_total{job="backend"}[5m])), 0.001) > 0.05
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: More than 5% of API requests fail with a server error
+          description: "Error logs carry a request_id; find the route with `sum by (route) (rate(http_requests_total{status=~\"5..\"}[5m]))`."
+
+      - alert: APISlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="backend",route!="/api/v1/legal/consult"}[5m]))) > 1
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: The slowest 5% of API requests take more than a second
+          description: "Look at the database first (postgres pool metrics below), then the ML service."
+
+      - alert: DatabasePoolExhausted
+        expr: go_sql_wait_count_total{job="backend"} - go_sql_wait_count_total{job="backend"} offset 5m > 50
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: Requests are queueing for a database connection
+          description: "More than 50 waits in 5 minutes for one of the 25 pooled connections. Find the slow queries (pg_stat_statements) before raising the pool size in internal/db."
+
+  - name: heisenberg-dependencies
+    rules:
+      - alert: MLServiceFailing
+        expr: |
+          sum(rate(heisenberg_upstream_requests_total{upstream="ml",outcome="error"}[10m]))
+            / clamp_min(sum(rate(heisenberg_upstream_requests_total{upstream="ml"}[10m])), 0.001) > 0.2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: The ML service fails, and the game falls back to its built-in rules
+          description: "Check `docker compose logs ml-service`. Players can still play."
+
+      - alert: SaulFailing
+        expr: |
+          sum(rate(heisenberg_upstream_requests_total{upstream="claude",outcome="error"}[15m]))
+            / clamp_min(sum(rate(heisenberg_upstream_requests_total{upstream="claude"}[15m])), 0.001) > 0.25
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: Legal consultations with Claude fail
+          description: "An expired ANTHROPIC_API_KEY or an exhausted quota answers 401 or 429; the API log says which."
+
+      - alert: EmailsFailing
+        expr: increase(heisenberg_emails_total{outcome="error"}[30m]) > 3
+        labels: { severity: warning }
+        annotations:
+          summary: Password reset emails are not being delivered
+          description: "Check the SMTP_* settings and the mail provider; the API log has the SMTP error."

@@ -52,6 +52,7 @@ services:
       CORS_ALLOWED_ORIGINS: ${HOS_PUBLIC_ORIGIN:-https://${HOS_DOMAIN}}
       # Caddy is the only way in, so the client address it reports can be trusted.
       TRUSTED_PROXIES: ${HOS_SUBNET:-10.213.77.0/24}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-https://${HOS_DOMAIN}}
     logging: *logging
 
   web:

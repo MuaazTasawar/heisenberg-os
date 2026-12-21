@@ -1,0 +1,24 @@
+# Prometheus for Heisenberg OS (docker compose --profile monitoring up -d).
+# The API serves its metrics on port 9090 of the private "monitoring" network; nothing else can
+# reach them.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: backend
+    static_configs:
+      - targets: ["backend:9090"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+# To be paged, run an Alertmanager and point Prometheus at it:
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets: ["alertmanager:9093"]

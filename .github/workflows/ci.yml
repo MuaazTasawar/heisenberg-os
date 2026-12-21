@@ -116,7 +116,7 @@ jobs:
       - run: flutter test
 
   stack:
-    name: Docker stack and smoke test
+    name: Docker stack, smoke and browser tests
     runs-on: ubuntu-latest
     needs: [backend, ml-service, web]
     timeout-minutes: 30
@@ -133,6 +133,12 @@ jobs:
             echo "HOS_WEB_PORT=3100"
             echo "HOS_API_PORT=8180"
             echo "APP_ENV=development"
+            # the browser tests register many players from one address
+            echo "RATE_LIMIT_AUTH_PER_MIN=200"
+            # password reset emails go to Mailpit
+            echo "SMTP_HOST=mailpit"
+            echo "SMTP_PORT=1025"
+            echo "SMTP_TLS=none"
           } > .env
       - name: Validate the compose file
         run: docker compose config --quiet
@@ -142,18 +148,49 @@ jobs:
         run: |
           docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
           docker run --rm -e HOS_DOMAIN -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
+      - name: Check the Prometheus configuration and alert rules
+        run: docker run --rm -v "$PWD/deploy/prometheus:/cfg:ro" --entrypoint promtool prom/prometheus:v3.8.1 check config /cfg/prometheus.yml
       - name: Build and start every service (waits for the health checks)
-        run: docker compose up -d --build --wait --wait-timeout 300
+        run: docker compose --profile mail --profile monitoring up -d --build --wait --wait-timeout 300
       - name: Smoke test
         shell: pwsh
         run: ./scripts/smoke-test.ps1 -ApiUrl http://localhost:8180 -WebUrl http://localhost:3100 -RequireMl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install the browser tests
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Browser tests (Playwright)
+        working-directory: web
+        env:
+          E2E_BASE_URL: http://localhost:3100
+          E2E_MAILPIT: http://localhost:8025
+        run: npm run e2e
+      - name: Prometheus scrapes the API
+        run: |
+          for _ in $(seq 1 20); do
+            curl -fsS 'http://localhost:9091/api/v1/query?query=up%7Bjob%3D%22backend%22%7D' | grep -q '"value":\[[^]]*,"1"\]' && exit 0
+            sleep 3
+          done
+          echo "Prometheus does not see the API"; exit 1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
       - name: Back up and restore the database
         run: |
           sh scripts/backup-db.sh
           sh scripts/restore-db.sh backups/*.dump --yes
       - name: Show the logs when something failed
         if: failure()
-        run: docker compose ps -a && docker compose logs --no-color --tail 200
+        run: docker compose --profile mail --profile monitoring ps -a && docker compose --profile mail --profile monitoring logs --no-color --tail 200
       - name: Stop and clean up
         if: always()
-        run: docker compose down -v
+        run: docker compose --profile mail --profile monitoring down -v
