@@ -39,25 +39,26 @@ script (`scripts/verify-all.ps1`) runs every test suite of every part.
 ## Table of contents
 
 1. [Highlights](#highlights)
-2. [The game](#the-game)
-3. [Architecture](#architecture)
-4. [Technology stack](#technology-stack)
-5. [Repository layout](#repository-layout)
-6. [Getting started](#getting-started)
-7. [Configuration reference](#configuration-reference)
-8. [API reference](#api-reference)
-9. [ML service reference](#ml-service-reference)
-10. [The web client](#the-web-client)
-11. [The mobile client](#the-mobile-client)
-12. [Security model](#security-model)
-13. [Testing and quality](#testing-and-quality)
-14. [Continuous integration](#continuous-integration)
-15. [Deployment notes](#deployment-notes)
-16. [Troubleshooting](#troubleshooting)
-17. [Design decisions and known limits](#design-decisions-and-known-limits)
-18. [Project history](#project-history)
-19. [Roadmap](#roadmap)
-20. [Contributing and license](#contributing-and-license)
+2. [Screenshots](#screenshots)
+3. [The game](#the-game)
+4. [Architecture](#architecture)
+5. [Technology stack](#technology-stack)
+6. [Repository layout](#repository-layout)
+7. [Getting started](#getting-started)
+8. [Configuration reference](#configuration-reference)
+9. [API reference](#api-reference)
+10. [ML service reference](#ml-service-reference)
+11. [The web client](#the-web-client)
+12. [The mobile client](#the-mobile-client)
+13. [Security model](#security-model)
+14. [Testing and quality](#testing-and-quality)
+15. [Continuous integration](#continuous-integration)
+16. [Deployment notes](#deployment-notes)
+17. [Troubleshooting](#troubleshooting)
+18. [Design decisions and known limits](#design-decisions-and-known-limits)
+19. [Project history](#project-history)
+20. [Roadmap](#roadmap)
+21. [Contributing and license](#contributing-and-license)
 
 ---
 
@@ -73,16 +74,62 @@ script (`scripts/verify-all.ps1`) runs every test suite of every part.
 - **Safe by default.** Secrets have no defaults and weak ones are rejected at start-up; sign-in uses
   an httpOnly cookie (web) or a Bearer token (mobile); passwords are hashed with bcrypt; logins do
   not reveal whether an account exists; every route is rate limited; requests are size limited;
-  foreign browser origins are refused; the database and the ML service sit on internal Docker
+  foreign browser origins are refused; sessions can be
+  revoked; the database and the ML service sit on internal Docker
   networks that cannot reach the internet.
 - **Consistent under concurrency.** Anything that moves money runs in a database transaction with
   the player's empire row locked, so two simultaneous requests can never overdraw an account or
   lose an update (there are tests that fire them at the same time).
 - **Tested end to end.** Go integration tests run against a real PostgreSQL schema; the ML service
-  has 117 tests; the web client has 315; the mobile client has 217; and a smoke test plays a short
+  has 117 tests; the web client has 325; the mobile client has 218; and a smoke test plays a short
   game against the running Docker stack. All of it runs in CI on every push.
 - **Readable errors.** Every failure is a short sentence the player can act on, never a stack
   trace, never a provider's raw message.
+
+---
+
+## Screenshots
+
+Taken from the running project: the web client from the production stack (`docker-compose.prod.yml`,
+over HTTPS), after a short demo game played through the real API.
+
+### Web client
+
+| Landing page with live statistics | Command center |
+| --- | --- |
+| ![Landing page](docs/screenshots/web-landing.png) | ![Dashboard](docs/screenshots/web-dashboard.png) |
+
+| Cook lab and territories | Front businesses |
+| --- | --- |
+| ![Empire page](docs/screenshots/web-empire.png) | ![Fronts page](docs/screenshots/web-fronts.png) |
+
+| Laundering and the ledger | The DEA file |
+| --- | --- |
+| ![Launder page](docs/screenshots/web-launder.png) | ![DEA page](docs/screenshots/web-dea.png) |
+
+| Saul and the case files | Account and sessions |
+| --- | --- |
+| ![Legal page](docs/screenshots/web-legal.png) | ![Account page](docs/screenshots/web-account.png) |
+
+| Sign in | Register |
+| --- | --- |
+| ![Sign-in page](docs/screenshots/web-login.png) | ![Registration page](docs/screenshots/web-register.png) |
+
+Saul's answer in these pictures comes from a local stand-in for the Claude API, so that taking them
+needs no API key. With `ANTHROPIC_API_KEY` set, Claude writes it.
+
+### Mobile client
+
+The Flutter app at phone size. These pictures were taken from its web build, so on a real phone the
+system bars and fonts look slightly different.
+
+| Sign in | Register | Command center | Cook lab |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/mobile-login.png" alt="Mobile: Sign in" width="200"> | <img src="docs/screenshots/mobile-register.png" alt="Mobile: Register" width="200"> | <img src="docs/screenshots/mobile-dashboard.png" alt="Mobile: Command center" width="200"> | <img src="docs/screenshots/mobile-empire.png" alt="Mobile: Cook lab" width="200"> |
+
+| Front businesses | Launder money | DEA file | Call Saul |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/mobile-fronts.png" alt="Mobile: Front businesses" width="200"> | <img src="docs/screenshots/mobile-launder.png" alt="Mobile: Launder money" width="200"> | <img src="docs/screenshots/mobile-dea.png" alt="Mobile: DEA file" width="200"> | <img src="docs/screenshots/mobile-legal.png" alt="Mobile: Call Saul" width="200"> |
 
 ---
 
@@ -318,15 +365,16 @@ flowchart TB
 | --- | --- |
 | `cmd/server` | start-up: load and validate config, connect to the database, migrate, serve, shut down gracefully |
 | `internal/config` | reads every environment variable, validates them all and reports all problems at once |
-| `internal/server` | builds the Gin engine: middleware order, route groups, `/healthz` |
-| `internal/auth` | register, login, logout, `me`; bcrypt; JWT issue and verification |
+| `internal/server` | builds the Gin engine: middleware order, route groups, `/healthz`, `/livez` |
+| `internal/auth` | register, login, logout, `me`, password change, sign out everywhere; bcrypt; JWT issue and verification |
 | `internal/empire` | cook lab, territories, front businesses, advice, and the row-locking helper `WithEmpire` |
 | `internal/laundering` | the launder transaction, the analysis, the ledger |
 | `internal/dea` | threat evaluation, history and evidence |
 | `internal/legal` | Saul: the Claude request, case storage and paging |
 | `internal/game` | the combined game state and the public statistics |
 | `internal/mlclient` | HTTP client for the ML service with timeout, response cap and circuit breaker |
-| `internal/middleware` | JWT auth, rate limiting, body limits, JSON-only, origin check, security headers |
+| `internal/logging` | structured logs (`log/slog`), text or JSON, with the id of the request |
+| `internal/middleware` | request ids, access log, panic recovery, JWT auth, rate limiting, body limits, JSON-only, origin check, security headers |
 | `internal/models` | the GORM models |
 | `internal/db` | connection with retries, pool settings, additive migrations |
 | `pkg/response` | the JSON envelope and the translation of validation errors into sentences |
@@ -375,11 +423,16 @@ sequenceDiagram
     end
     B->>A: GET /api/v1/game/state (the browser sends the cookie by itself)
     A->>A: verify HS256 signature, issuer and expiry
+    A->>D: does the account still have the token version in the token?
     A-->>B: 200 game state
 ```
 
 The mobile app does the same login but keeps the returned `token` and sends it as
 `Authorization: Bearer ...`, because a phone has no cookie jar to rely on.
+
+Every token carries the **version** of the account it was issued for. Changing the password or
+choosing "Sign out everywhere" raises the version, so all older tokens stop working at once. The
+price is one primary-key lookup per request.
 
 ### Cooking a batch
 
@@ -513,6 +566,7 @@ erDiagram
         string email UK
         string password_hash "bcrypt, never serialised"
         string alias
+        int token_version "raised to end every session"
     }
     Empire {
         uint id PK
@@ -593,7 +647,7 @@ flowchart TB
     subgraph Pages["Next.js App Router pages"]
         P1["/ landing"]
         P2["/login, /register"]
-        P3["/dashboard and its five pages"]
+        P3["/dashboard and its six pages"]
     end
     Views["Client views<br/>EmpireView, FrontsView, LaunderView, DeaView, LegalView"]
     Shell["DashboardShell and GameStateGate"]
@@ -649,7 +703,7 @@ flowchart TB
 | Web | Next.js 16.2 (App Router, Turbopack), React 19.2, TypeScript 5 | `output: "standalone"` |
 | Web state and data | TanStack Query 5, zustand 5, axios | recharts 3 for the threat chart, lucide icons |
 | Web styling | Tailwind CSS 4 plus a small global stylesheet | fonts: Bebas Neue, Barlow, Share Tech Mono |
-| Web tests | Vitest 5, Testing Library, happy-dom | 24 files, 315 tests |
+| Web tests | Vitest 5, Testing Library, happy-dom | 26 files, 325 tests |
 | Mobile | Flutter 3.47.5, Dart 3.13 | Provider 6, `material_ui` (the standalone Material library), `http`, `shared_preferences` |
 | Containers | Docker Compose, multi-stage non-root images | three networks, health checks, one named volume |
 | CI | GitHub Actions | five jobs including the whole stack |
@@ -661,17 +715,23 @@ flowchart TB
 ```text
 heisenberg-os/
 |-- docker-compose.yml          the whole stack: postgres, ml-service, backend, web
+|-- docker-compose.prod.yml     what changes on a real server: Caddy with HTTPS, one domain
+|-- deploy/                     Caddyfile and the template for the production .env
+|-- docs/screenshots/           the pictures in this README
 |-- .env.example                variables read by docker-compose.yml
 |-- CHANGELOG.md                what changed, including every breaking API change
-|-- .github/workflows/ci.yml    five jobs: backend, ml, web, mobile, docker stack
+|-- .github/workflows/          ci.yml (backend, ml, web, mobile, docker stack), security.yml
+|-- .github/dependabot.yml      weekly dependency updates
 |-- scripts/
 |   |-- verify-all.ps1          runs every suite and prints a summary table
-|   `-- smoke-test.ps1          plays a short game against a running stack
+|   |-- smoke-test.ps1          plays a short game against a running stack
+|   |-- backup-db.sh            saves the database of the running stack
+|   `-- restore-db.sh           puts a backup back
 |
 |-- backend/                    Go API
 |   |-- cmd/server/             main(): config, database, migrate, serve, graceful stop
 |   |-- internal/
-|   |   |-- auth/               register, login, logout, me, bcrypt, JWT
+|   |   |-- auth/               sign-in, sessions, password change, bcrypt, JWT
 |   |   |-- config/             environment variables and their validation
 |   |   |-- db/                 connection with retries, pool, migrations
 |   |   |-- dea/                threat evaluation, history, evidence
@@ -679,7 +739,8 @@ heisenberg-os/
 |   |   |-- game/               combined game state, public statistics
 |   |   |-- laundering/         launder transaction, analysis, ledger
 |   |   |-- legal/              Saul and the case files
-|   |   |-- middleware/         JWT, rate limit, body limit, JSON only, origin, headers
+|   |   |-- logging/            structured logs with request ids
+|   |   |-- middleware/         access log, JWT, rate limit, body limit, JSON only, origin, headers
 |   |   |-- mlclient/           ML service client with circuit breaker
 |   |   |-- models/             GORM models
 |   |   `-- server/             router and integration tests of the whole API
@@ -870,7 +931,9 @@ curl -s $API/launder -H "Authorization: Bearer $TOKEN" \
 | `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | model used for Saul |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | useful for tests or a proxy |
 | `ANTHROPIC_TIMEOUT_SEC` | `25` | 1 to 120 |
-| `RATE_LIMIT_AUTH_PER_MIN` | `10` | register and login, per client IP; `0` turns it off |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `LOG_FORMAT` | `text`, in production `json` | `json` writes one object per line for a log collector |
+| `RATE_LIMIT_AUTH_PER_MIN` | `10` | register, login and password change, per client IP; `0` turns it off |
 | `RATE_LIMIT_LEGAL_PER_MIN` | `5` | Saul, per client IP |
 | `RATE_LIMIT_API_PER_MIN` | `240` | everything under `/api/v1`, per client IP |
 
@@ -892,6 +955,11 @@ curl -s $API/launder -H "Authorization: Bearer $TOKEN" \
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | empty, `claude-sonnet-5-5` | enable Saul |
 | `HOS_WEB_PORT`, `HOS_API_PORT` | `3100`, `8180` | ports on the host |
 | `APP_ENV`, `COOKIE_SECURE` | `development`, `false` | see the deployment notes |
+| `LOG_LEVEL` | `info` | passed through to the API |
+| `HOS_DOMAIN` | **required in production** | the public domain; only read by `docker-compose.prod.yml` |
+| `HOS_HTTP_PORT`, `HOS_HTTPS_PORT` | `80`, `443` | production only: Caddy's ports on the host |
+| `HOS_PUBLIC_ORIGIN` | `https://HOS_DOMAIN` | production only: needed when the site is not on port 443 |
+| `HOS_SUBNET` | `10.213.77.0/24` | production only: the network whose proxy the API trusts |
 | `RATE_LIMIT_*` | as above | passed through to the API |
 
 The web build argument `NEXT_PUBLIC_API_URL` and the API's `CORS_ALLOWED_ORIGINS` are derived by
@@ -910,7 +978,9 @@ the compose file from `HOS_API_PORT` and `HOS_WEB_PORT`.
 
 ### Conventions
 
-- **Base URL:** `/api/v1`. The health check is `/healthz` (outside the prefix).
+- **Base URL:** `/api/v1`. The health checks `/healthz` and `/livez` are outside the prefix.
+- **Request id:** every answer has an `X-Request-ID` header. The same id is in every log line of that
+  request, so quote it when something went wrong.
 - **Content type:** requests with a body must be `application/json` (otherwise `415`). Bodies are
   limited to 1 MiB (otherwise `413`).
 - **Authentication:** an httpOnly cookie `heisenberg_token`, or `Authorization: Bearer <token>`.
@@ -928,8 +998,8 @@ Several validation problems in one request are joined into one sentence with `; 
 | --- | --- |
 | `200`, `201` | success (201 for register and for opening a front) |
 | `400` | the request is invalid; `error` says exactly what to fix |
-| `401` | not signed in, or the token is invalid or expired |
-| `403` | the request carries a browser origin that is not allowed |
+| `401` | not signed in, or the token is invalid, expired or revoked |
+| `403` | the request carries a browser origin that is not allowed, or the current password is wrong |
 | `404` | no such route, or no such record **of yours** |
 | `405` | the route exists but not with that method |
 | `409` | a conflict: a taken username or email, a duplicate front name |
@@ -948,7 +1018,9 @@ exactly as if it did not exist.
 | --- | --- | --- |
 | `POST /auth/register` | public, auth limit | create an account (201) |
 | `POST /auth/login` | public, auth limit | sign in; returns `token`, `expires_at`, `user` and sets the cookie |
-| `POST /auth/logout` | yes | clears the cookie |
+| `POST /auth/logout` | public | clears the cookie |
+| `POST /auth/logout-all` | yes | ends every session of the player, this one included |
+| `POST /auth/password` | yes, auth limit | `current_password`, `new_password`; ends every other session and answers like a sign-in |
 | `GET /auth/me` | yes | the signed-in player |
 | `GET /stats` | public | numbers of the whole game, cached for 30 seconds |
 | `GET /game/state` | yes | empire, DEA threat, latest legal cases and the game `rules` in one call |
@@ -969,6 +1041,7 @@ exactly as if it did not exist.
 | `GET /legal/cases` | yes | the player's case files, newest first, paged |
 | `GET /legal/cases/:id` | yes | one case file |
 | `GET /healthz` | public | database and ML status (`ok`, `degraded` or `down`) |
+| `GET /livez` | public | the process answers; checks nothing else |
 
 ### Examples
 
@@ -1107,6 +1180,7 @@ testing conventions).
 | `/dashboard/launder` | the transfer form with a live preview of the fee, the last result and the paged ledger |
 | `/dashboard/dea` | the threat gauge, the history chart with a text alternative, the evidence file |
 | `/dashboard/legal` | the consult form with character counters and the case files |
+| `/dashboard/account` | who is signed in, password change, sign out everywhere |
 
 Design notes:
 
@@ -1148,20 +1222,21 @@ features as the web client in screens built for a phone.
 | Secrets | none have defaults; `JWT_SECRET` must be 32 or more characters and not a known placeholder; `.env` files are git-ignored and only `*.example` templates are tracked |
 | Passwords | bcrypt, limited to 72 bytes (what bcrypt can use); never returned (`json:"-"`) |
 | Account enumeration | wrong email and wrong password give the same error, and an unknown email still pays for a bcrypt comparison so the timing is the same |
-| Tokens | HS256 only, issuer and expiry checked; other algorithms are refused; web tokens are httpOnly, SameSite Lax and `Secure` when HTTPS is configured |
+| Tokens | HS256 only, issuer and expiry checked; other algorithms are refused; every token can be revoked through the account's token version; web tokens are httpOnly, SameSite Lax and `Secure` when HTTPS is configured |
 | CORS and CSRF | exact origins only (wildcards are rejected at start-up); any request with a foreign `Origin` header is refused with 403, even for simple requests; SameSite Lax cookies |
 | Abuse | per-IP rate limits (auth 10, Saul 5, API 240 per minute), 1 MiB body limit, JSON only |
 | Proxies | client IPs come straight from the connection unless `TRUSTED_PROXIES` lists the proxy, so `X-Forwarded-For` cannot be spoofed to dodge rate limits |
 | Input | every field is validated with explicit limits; names reject `<`, `>` and control characters; the ML service has hard bounds on every number and list |
-| Output | JSON only with `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a locked-down CSP and `Cache-Control: no-store`; the web server adds its own security headers |
-| Errors | internal errors are logged and answered with a generic sentence; provider (Claude) errors are never forwarded |
+| Output | JSON only with `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a locked-down CSP and `Cache-Control: no-store`; the web server adds its own security headers and a CSP that only allows itself and the API; fonts are self-hosted, so pages contact no third party |
+| Errors and logs | internal errors are logged and answered with a generic sentence; logs never contain query strings or the values of SQL parameters; provider (Claude) errors are never forwarded |
 | Authorisation | every query is scoped to the signed-in player's empire; another player's record is a plain 404 |
-| Containers | non-root users in all three images, internal networks for the database and the ML service, the database is not published to the host |
+| Containers | non-root users in all three images, read-only file systems, no Linux capabilities, memory limits, internal networks for the database and the ML service, the database is not published to the host |
 | ML service | a shared secret compared in constant time; never exposed to clients |
 
-What is **not** covered (see the limits section): there is no email verification, no password
-reset, no refresh tokens and no server-side token revocation. Logging out clears the cookie, but
-a token that was copied stays valid until it expires.
+What is **not** covered (see the limits section): there is no email verification, no reset of a
+forgotten password and no refresh tokens. A plain "Sign out" only clears the cookie of that browser;
+"Sign out everywhere" and a password change also make copied tokens worthless. The web CSP has to
+allow inline scripts, because Next.js puts them into prerendered pages.
 
 ---
 
@@ -1169,10 +1244,10 @@ a token that was copied stays valid until it expires.
 
 | Suite | Tool | Count | What it covers |
 | --- | --- | --- | --- |
-| Backend | `go test` against a real PostgreSQL schema | 13 packages | rules, handlers, middleware, concurrency, a whole player journey through the router |
+| Backend | `go test` against a real PostgreSQL schema | 13 packages | rules, handlers, middleware, sessions, logging, concurrency, a whole player journey through the router |
 | ML service | pytest | 117 tests | models, validation limits, API key, evidence store |
-| Web | Vitest, Testing Library | 315 tests in 24 files | forms, every page, the API client, helpers, the chart series |
-| Mobile | `flutter test` | 217 tests | models, providers, validators, API client, widget smoke tests |
+| Web | Vitest, Testing Library | 325 tests in 26 files | forms, every page, the API client, helpers, the chart series |
+| Mobile | `flutter test` | 218 tests | models, providers, validators, API client, widget smoke tests |
 | Smoke test | `scripts/smoke-test.ps1` | 23 checks | a short game against the running Docker stack, including that the API really uses the ML service |
 
 Run everything with one command:
@@ -1199,15 +1274,19 @@ The code is also held to: `go vet`, ESLint with `eslint-config-next`, `tsc --noE
 
 ```mermaid
 flowchart LR
-    Push["push or pull request"] --> B["Backend<br/>go vet, go test -race<br/>PostgreSQL 16 service"]
+    Push["push or pull request"] --> B["Backend<br/>gofmt, go vet, go test -race<br/>PostgreSQL 16 service"]
     Push --> M["ML service<br/>pytest"]
     Push --> W["Web<br/>lint, typecheck, test, build"]
     Push --> Mo["Mobile<br/>Flutter 3.47.5 required<br/>and latest stable informational<br/>analyze, test"]
     B --> S
     M --> S
     W --> S
-    S["Docker stack<br/>build all images, start with health checks,<br/>smoke test with ML required, always stop"]
+    S["Docker stack<br/>build all images, start with health checks,<br/>smoke test with ML required,<br/>back up and restore the database, always stop"]
 ```
+
+`security.yml` checks the dependencies for known vulnerabilities (`govulncheck`, `npm audit`,
+`pip-audit`) every Monday and whenever a lock file changes, and Dependabot opens grouped update pull
+requests once a week.
 
 The final job only runs when the first three pass. The mobile job runs twice: on the pinned
 Flutter 3.47.5, which must pass, and on the latest stable release, which is informational (a
@@ -1219,22 +1298,48 @@ deprecation of `package:flutter/material.dart` in newer Flutter releases.
 
 ## Deployment notes
 
-The Compose file is built for local use over plain HTTP. To run it for real:
+`docker-compose.yml` alone is for local use over plain HTTP. On a server, add
+`docker-compose.prod.yml`: it puts [Caddy](https://caddyserver.com) in front, which obtains and renews
+the HTTPS certificate by itself, and switches the API to production mode. The web client and the API
+share one domain, and nothing but Caddy is reachable from outside.
 
-1. **Put HTTPS in front of the API and the web client** (a reverse proxy such as Caddy or nginx).
-2. Set `APP_ENV=production` and `COOKIE_SECURE=true`. The API refuses to start in production
-   without a secure cookie.
-3. Set `CORS_ALLOWED_ORIGINS` to the exact public address of the web client, for example
-   `https://game.example.com`.
-4. Set `TRUSTED_PROXIES` to your proxy's IP so rate limiting sees real client addresses.
-5. Rebuild the web image with `NEXT_PUBLIC_API_URL` pointing at the public API address; it is
-   written into the JavaScript at build time.
-6. Use long random values for `JWT_SECRET`, `POSTGRES_PASSWORD` and `ML_API_KEY`, and keep them
-   out of version control.
-7. Back up the `hos-pgdata` volume. Migrations are additive and run at start-up.
-8. Use `GET /healthz` for the container or load balancer health check: `ok` is healthy,
-   `degraded` means the ML service is down but the game works, `down` means the database is
-   unreachable (HTTP 503).
+**You need** a Linux server with Docker Compose 2.24 or newer, a domain whose DNS points at it, and
+ports 80 and 443 open.
+
+```bash
+git clone https://github.com/MuaazTasawar/heisenberg-os.git
+cd heisenberg-os
+cp deploy/production.env.example .env      # then fill in the domain and the three secrets
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
+```
+
+Run the same commands after `git pull` to update; migrations are additive and run at start-up.
+
+To rehearse on your own computer, set `HOS_DOMAIN=localhost`. Caddy then uses a certificate the
+browser warns about. If ports 80 and 443 are taken, also set for example `HOS_HTTP_PORT=8088`,
+`HOS_HTTPS_PORT=8443` and `HOS_PUBLIC_ORIGIN=https://localhost:8443`.
+
+**Backups.** `scripts/backup-db.sh` saves the running database to `backups/`, checks that the file is
+readable and, with `KEEP=14`, deletes all but the newest 14. Run it every night with cron and copy the
+files to another machine. `scripts/restore-db.sh <file> --yes` replaces the database with a backup, in
+one transaction.
+
+```bash
+KEEP=14 ./scripts/backup-db.sh
+./scripts/restore-db.sh backups/heisenberg-20261220T030000Z.dump --yes
+```
+
+**Health.** `GET /healthz` is for monitoring: `ok` is healthy, `degraded` means the ML service is down
+but the game works, `down` means the database is unreachable (HTTP 503). `GET /livez` only says that the
+process answers, which is the right question for "should this container be restarted?". Caddy forwards
+neither of them to the internet.
+
+**Logs** are JSON in production, one object per line, and rotated by Docker
+(`docker compose logs backend`). Search for a `request_id` to see everything one request did.
+
+**Another reverse proxy?** Use only `docker-compose.yml` with `APP_ENV=production`,
+`COOKIE_SECURE=true`, and give the API your public address in `CORS_ALLOWED_ORIGINS`, your proxy's
+address in `TRUSTED_PROXIES`, and build the web image with the matching `NEXT_PUBLIC_API_URL`.
 
 The rate limiter and the ML evidence graph are held in memory, so run **one** API instance and
 one ML instance unless you move those to shared storage (see the limits section).
@@ -1283,8 +1388,9 @@ one ML instance unless you move those to shared storage (see the limits section)
 - The rate limiter is in memory and per process, and so is the ML evidence graph; a restart of the
   ML service forgets the graph (the API then rebuilds the evidence file from the ledger).
 - ML models are trained on synthetic data at start-up, not on real player behaviour.
-- JWTs are stateless: there is no server-side revocation, refresh token or "sign out everywhere".
-- There is no email verification or password reset.
+- There are no refresh tokens, so a session lasts at most `JWT_TTL_HOURS`.
+- There is no email verification and no way to reset a forgotten password: both need a mail service.
+- The mobile app has no account page yet; change the password in the web client.
 - The game is single-player: players do not interact with each other.
 - The web and mobile clients are not translated; all text is English.
 - Money is stored as `float64` and rounded to cents; fine for a game, not for a bank.
@@ -1315,6 +1421,12 @@ committed. [`CHANGELOG.md`](CHANGELOG.md) lists every breaking API change.
 | 14 | Docker Compose stack, web image, CI workflow, smoke test |
 | 15 | Changelog, READMEs, the verify-all script and cleanups |
 | 1.0.0 | The mobile client moves to the standalone `material_ui` package, an MIT license, the first tagged release |
+| 16 | Backend hardening: revocable sessions, password change, structured logs with request ids, `/livez`, paging indexes |
+| 17 | Web hardening: account page, content security policy, self-hosted fonts, error pages, patched dependencies |
+| 18 | Mobile release readiness: signing, app name, no token in backups, patience with Saul |
+| 19 | Production deployment: Caddy with automatic HTTPS, hardened containers, backup and restore |
+| 20 | CI: formatting, production configuration, restore test, vulnerability scans, Dependabot |
+| 21 | Screenshots, documentation and the 1.1.0 changelog |
 
 ---
 
@@ -1327,12 +1439,13 @@ Ideas that fit the current design, roughly in order of value:
 - **Shared infrastructure.** Move the rate limiter and the evidence graph to Redis so the API and
   the ML service can run in several instances.
 - **Real training data.** Log anonymised game states and retrain the threat model on them.
-- **Token hygiene.** Refresh tokens, revocation and password reset.
+- **Account recovery.** Email verification and password reset, then refresh tokens.
 - **Game depth.** Random events, distribution routes, an item and upgrade tree, and a
   Saul-assisted way to dismiss open cases.
 - **Flutter upgrades.** The mobile job already runs on the latest stable Flutter; when that stays
   green for a while, raise the pinned version.
-- **Observability.** Structured logs, metrics and tracing across the API and the ML service.
+- **Observability.** Metrics and tracing across the API and the ML service, on top of the structured
+  logs.
 
 ---
 

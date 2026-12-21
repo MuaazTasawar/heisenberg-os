@@ -1,8 +1,54 @@
 # Changelog
 
-All notable changes of version 1.0.0, compared with the project as it was at commit `03f4412`
+The section 1.0.0 lists all notable changes compared with the project as it was at commit `03f4412`
 (the original scaffold plus its README). Dates are left out on purpose: the version is released
 as one piece. The tag `v1.0.0` carries the date.
+
+## 1.1.0
+
+No breaking changes: existing accounts, tokens and databases keep working.
+
+### Added
+
+- **Sessions that can be ended.** `POST /auth/password` changes the password and ends every other
+  session; `POST /auth/logout-all` ends all of them. Tokens carry the version of the account, and a
+  token of a deleted account is now refused on every route.
+- **Account page** in the web client for both, plus error and "not found" pages.
+- **Production stack:** `docker-compose.prod.yml` with Caddy (automatic HTTPS, one domain for the web
+  client and the API), `deploy/`, and `scripts/backup-db.sh` and `scripts/restore-db.sh`.
+- **Logs you can search:** structured (`LOG_LEVEL`, `LOG_FORMAT`, JSON in production), with an
+  `X-Request-ID` on every answer and every log line. `GET /livez` next to `GET /healthz`.
+- **CI:** gofmt, a check of the production configuration, a backup and restore test, weekly
+  vulnerability scans and Dependabot.
+- **Mobile releases** can be signed with a key described in `android/key.properties`.
+- Screenshots in the README.
+
+### Fixed
+
+- The web and mobile clients gave up on Saul after 15 seconds although the API waits 25 (and up to
+  120), so a consultation could be stored while the player saw an error.
+- The API closed the connection after 60 seconds even when `ANTHROPIC_TIMEOUT_SEC` allowed more.
+- Browsers could not see `Retry-After`, so the web client never said how long to wait after a `429`.
+- The production steps in the README could not be followed with the Compose file, which always used
+  `localhost` addresses.
+- The web client called the total of all batches "Last batch"; it now says "Total yield". The DEA chart
+  shows times instead of the same date on every tick while a game is less than a day old, and texts
+  no longer touch the cards and buttons below them.
+
+### Security
+
+- Dependencies with known vulnerabilities are updated everywhere. Web: 23 reported by `npm audit`
+  (Next.js 16.2.6 to 16.5.3). API: 35 reachable ones reported by `govulncheck` (Go 1.26.1 to 1.26.12,
+  pgx 5.6 to 5.9). ML service: `starlette` and `anyio`.
+- The web client sends a content security policy and no longer loads fonts from Google.
+- SQL values such as emails and password hashes are no longer written to the log with slow or failed
+  queries.
+- Containers run with read-only file systems, without Linux capabilities and with memory limits.
+- The Android app no longer lets its sign-in token into cloud backups.
+
+### Changed
+
+- Lists of transactions, cases and threats have indexes for "newest first".
 
 ## 1.0.0
 
