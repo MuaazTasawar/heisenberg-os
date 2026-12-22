@@ -68,7 +68,7 @@ script (`scripts/verify-all.ps1`) runs every test suite of every part.
   front limits, costs) lives in the Go API and is sent to the clients in `rules` with the game
   state. The web and mobile clients never hard-code a game rule.
 - **Machine learning that is allowed to fail.** Threat scoring, yield advice, laundering analysis
-  and the evidence graph run in a separate Python service. When it is off, slow, wrong or
+  and the evidence summary run in a separate Python service. When it is off, slow, wrong or
   returns nonsense, the API silently falls back to built-in rules and every answer says which one
   produced it (`source`). A circuit breaker stops the API from waiting on a dead service.
 - **Safe by default.** Secrets have no defaults and weak ones are rejected at start-up; sign-in uses
@@ -81,11 +81,16 @@ script (`scripts/verify-all.ps1`) runs every test suite of every part.
   the player's empire row locked, so two simultaneous requests can never overdraw an account or
   lose an update (there are tests that fire them at the same time).
 - **Tested end to end.** Go integration tests run against a real PostgreSQL schema; the ML service
-  has 117 tests; the web client has 340; the mobile client has 229; a browser suite runs against the stack; and a smoke test plays a short
+  has 117 tests; the web client has 353; the mobile client has 234; a browser suite runs against the stack; and a smoke test plays a short
   game against the running Docker stack. All of it runs in CI on every push.
 - **Operable.** Versioned SQL migrations that refuse an edited or unknown schema; Prometheus metrics
   for requests, game events, the ML service, Claude and email, with ready-made alert rules; password
-  reset by email; account deletion and data export, as app stores and the GDPR ask for.
+  reset by email; account deletion and data export, as app stores and the GDPR ask for. Alertmanager
+  passes alerts on by email or Slack.
+- **More than one copy.** Production runs two copies of the API behind Caddy, which share their rate
+  limits through PostgreSQL, and `scripts/deploy.sh` replaces them one after the other without downtime.
+- **Accounts worth protecting.** Two-factor sign-in with any authenticator app, single-use recovery
+  codes, and verified email addresses.
 - **Readable errors.** Every failure is a short sentence the player can act on, never a stack
   trace, never a provider's raw message.
 
@@ -118,6 +123,14 @@ over HTTPS), after a short demo game played through the real API.
 | --- | --- |
 | ![Leaderboard page](docs/screenshots/web-leaderboard.png) | ![Reset password page](docs/screenshots/web-reset-password.png) |
 
+| Setting up two-factor sign-in | The second step of signing in |
+| --- | --- |
+| ![Two-factor setup](docs/screenshots/web-two-factor.png) | ![Code page](docs/screenshots/web-login-code.png) |
+
+| Verifying an email address | |
+| --- | --- |
+| ![Verify email page](docs/screenshots/web-verify-email.png) | |
+
 | Sign in | Register |
 | --- | --- |
 | ![Sign-in page](docs/screenshots/web-login.png) | ![Registration page](docs/screenshots/web-register.png) |
@@ -141,9 +154,9 @@ system bars and fonts look slightly different.
 | --- | --- | --- | --- |
 | <img src="docs/screenshots/mobile-fronts.png" alt="Mobile: Front businesses" width="200"> | <img src="docs/screenshots/mobile-launder.png" alt="Mobile: Launder money" width="200"> | <img src="docs/screenshots/mobile-dea.png" alt="Mobile: DEA file" width="200"> | <img src="docs/screenshots/mobile-legal.png" alt="Mobile: Call Saul" width="200"> |
 
-| Leaderboard | Account | Forgot password |
-| --- | --- | --- |
-| <img src="docs/screenshots/mobile-leaderboard.png" alt="Mobile: Leaderboard" width="200"> | <img src="docs/screenshots/mobile-account.png" alt="Mobile: Account" width="200"> | <img src="docs/screenshots/mobile-forgot-password.png" alt="Mobile: Forgot password" width="200"> |
+| Leaderboard | Account | Forgot password | Two-factor code |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/mobile-leaderboard.png" alt="Mobile: Leaderboard" width="200"> | <img src="docs/screenshots/mobile-account.png" alt="Mobile: Account" width="200"> | <img src="docs/screenshots/mobile-forgot-password.png" alt="Mobile: Forgot password" width="200"> | <img src="docs/screenshots/mobile-login-code.png" alt="Mobile: Two-factor code" width="200"> |
 
 ---
 
@@ -312,7 +325,9 @@ clients, and the API works without it.
 
 ### Runtime topology in Docker
 
-`docker-compose.yml` runs four containers on three networks. The two *internal* networks have no
+`docker-compose.yml` runs four containers. (In production `docker-compose.prod.yml` adds Caddy and a
+second copy of the API; the `monitoring` profile adds Prometheus and Alertmanager on a network of
+their own.) The two *internal* networks have no
 route to the internet or to the host, so a compromised web container could not reach the
 database or the ML service, and the database cannot call out.
 
@@ -380,17 +395,18 @@ flowchart TB
 | `cmd/server` | start-up: load and validate config, connect to the database, migrate, serve, shut down gracefully |
 | `internal/config` | reads every environment variable, validates them all and reports all problems at once |
 | `internal/server` | builds the Gin engine: middleware order, route groups, `/healthz`, `/livez` |
-| `internal/auth` | register, login, logout, `me`, password change, sign out everywhere; bcrypt; JWT issue and verification |
+| `internal/auth` | register, login, logout, `me`, password change and reset, email verification, two-factor sign-in, export and deletion; bcrypt; JWT issue and verification |
 | `internal/empire` | cook lab, territories, front businesses, advice, and the row-locking helper `WithEmpire` |
 | `internal/laundering` | the launder transaction, the analysis, the ledger |
 | `internal/dea` | threat evaluation, history and evidence |
 | `internal/legal` | Saul: the Claude request, case storage and paging |
 | `internal/game` | the combined game state and the public statistics |
 | `internal/mlclient` | HTTP client for the ML service with timeout, response cap and circuit breaker |
-| `internal/logging` | structured logs (`log/slog`), text or JSON, with the id of the request |
+| `internal/logging` | structured logs (`log/slog`), text or JSON, with the id of the request; errors also go to Sentry when configured |
+| `internal/ratelimit` | request counters in PostgreSQL, shared by every copy of the API, with an in-memory fallback |
 | `internal/middleware` | request ids, access log, panic recovery, JWT auth, rate limiting, body limits, JSON-only, origin check, security headers |
 | `internal/models` | the GORM models |
-| `internal/db` | connection with retries, pool settings, additive migrations |
+| `internal/db` | connection with retries, pool settings, versioned SQL migrations |
 | `pkg/response` | the JSON envelope and the translation of validation errors into sentences |
 
 ### How a request travels
@@ -440,6 +456,10 @@ sequenceDiagram
     A->>D: does the account still have the token version in the token?
     A-->>B: 200 game state
 ```
+
+For a player with **two-factor sign-in** the password only earns a `challenge`, valid for five
+minutes. `POST /auth/login/2fa` exchanges it, together with a code from the authenticator app or a
+recovery code, for the session.
 
 The mobile app does the same login but keeps the returned `token` and sends it as
 `Authorization: Bearer ...`, because a phone has no cookie jar to rely on.
@@ -568,6 +588,7 @@ answer instead.
 ```mermaid
 erDiagram
     User ||--o| Empire : owns
+    User ||--o{ RecoveryCode : "keeps, stored as hashes"
     Empire ||--o{ FrontBusiness : runs
     Empire ||--o{ Transaction : records
     Empire ||--o{ LegalCase : faces
@@ -581,6 +602,9 @@ erDiagram
         string password_hash "bcrypt, never serialised"
         string alias
         int token_version "raised to end every session"
+        time email_verified_at
+        bytes totp_secret "encrypted, never serialised"
+        time two_factor_enabled_at
     }
     Empire {
         uint id PK
@@ -637,8 +661,8 @@ erDiagram
     }
 ```
 
-Every model also carries `id`, `created_at`, `updated_at` and a soft-delete column. Migrations
-are additive (`AutoMigrate`): adding a column is safe, renaming or dropping one is a manual job.
+The game models also carry `created_at`, `updated_at` and a soft-delete column. The schema is
+managed by versioned SQL files (see the deployment notes).
 
 ### Consistency under concurrency
 
@@ -754,6 +778,7 @@ heisenberg-os/
 |   |   |-- laundering/         launder transaction, analysis, ledger
 |   |   |-- legal/              Saul and the case files
 |   |   |-- logging/            structured logs with request ids
+|   |   |-- ratelimit/          counters shared by every copy of the API
 |   |   |-- middleware/         access log, JWT, rate limit, body limit, JSON only, origin, headers
 |   |   |-- mlclient/           ML service client with circuit breaker
 |   |   |-- models/             GORM models
@@ -932,8 +957,10 @@ curl -s $API/launder -H "Authorization: Bearer $TOKEN" \
 | `PORT` | `8080` | listen port |
 | `LISTEN_HOST` | all interfaces | an IP address or `localhost` |
 | `DATABASE_URL` | **required** | PostgreSQL connection URL |
+| `DATABASE_MAX_CONNS` | `25` (Compose: `20`) | connection pool of this copy; all copies together, twice as many during a deploy, must stay below PostgreSQL's `max_connections` (100) |
 | `DATABASE_SCHEMA` | none | keeps the tables in their own schema (the integration tests use this) |
 | `JWT_SECRET` | **required** | at least 32 characters; placeholders such as `change-me` are rejected |
+| `TWO_FACTOR_KEY` | `JWT_SECRET` | encrypts the two-factor secrets. Before changing `JWT_SECRET`, put its old value here, or nobody's authenticator app works any more |
 | `JWT_TTL_HOURS` | `72` | token and cookie lifetime, 1 to 720 |
 | `COOKIE_SECURE` | `false` | mark the session cookie `Secure` (needs HTTPS) |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | comma-separated exact origins; no wildcards |
@@ -951,11 +978,13 @@ curl -s $API/launder -H "Authorization: Bearer $TOKEN" \
 | `RATE_LIMIT_LEGAL_PER_MIN` | `5` | Saul, per client IP |
 | `RATE_LIMIT_API_PER_MIN` | `240` | everything under `/api/v1`, per client IP |
 | `METRICS_PORT` | `9090` | Prometheus metrics at `/metrics` on their own port; `off` disables them. Never publish this port. |
-| `SMTP_HOST` | empty | the mail server for password reset emails; empty turns password reset off (`503`) |
+| `SMTP_HOST` | empty | the mail server for password reset and verification emails; empty turns both off (`503`) |
 | `SMTP_PORT`, `SMTP_TLS` | `587`, `starttls` | `starttls`, `tls` (usually port 465) or `none` (local test servers only; refused in production with a password) |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | empty | the mail server account |
 | `MAIL_FROM` | **required with `SMTP_HOST`** | the sender, for example `Heisenberg OS <no-reply@example.com>` |
 | `PUBLIC_WEB_URL` | the first `CORS_ALLOWED_ORIGINS` entry | where reset links point; must be `https` in production when mail is on |
+| `REQUIRE_VERIFIED_EMAIL` | `false` | `true` lets only players with a verified address consult Saul; needs `SMTP_HOST` |
+| `SENTRY_DSN` | empty | reports every logged error and panic to a Sentry or GlitchTip project |
 
 ### ML service
 
@@ -983,6 +1012,11 @@ curl -s $API/launder -H "Authorization: Bearer $TOKEN" \
 | `RATE_LIMIT_*` | as above | passed through to the API |
 | `SMTP_*`, `MAIL_FROM`, `PUBLIC_WEB_URL` | as above | email; with the `mail` profile use `SMTP_HOST=mailpit`, `SMTP_PORT=1025`, `SMTP_TLS=none` |
 | `HOS_MAILPIT_PORT`, `HOS_PROMETHEUS_PORT` | `8025`, `9091` | Mailpit and Prometheus on `127.0.0.1` (profiles `mail` and `monitoring`) |
+| `HOS_ALERTMANAGER_PORT` | `9093` | Alertmanager on `127.0.0.1` (profile `monitoring`) |
+| `ALERT_EMAIL_TO`, `ALERT_SLACK_WEBHOOK` | empty | who receives alerts; email uses the `SMTP_*` server |
+| `ALERT_HEARTBEAT_URL` | empty | called every 5 minutes; an outside service warns you when the calls stop |
+| `HOS_API_REPLICAS` | `2` | production only: copies of the API |
+| `DATABASE_MAX_CONNS`, `TWO_FACTOR_KEY`, `REQUIRE_VERIFIED_EMAIL`, `SENTRY_DSN` | as above | passed through to the API |
 | `PROMETHEUS_RETENTION` | `15d` | how long Prometheus keeps metrics |
 
 The web build argument `NEXT_PUBLIC_API_URL` and the API's `CORS_ALLOWED_ORIGINS` are derived by
@@ -1022,7 +1056,7 @@ Several validation problems in one request are joined into one sentence with `; 
 | `200`, `201` | success (201 for register and for opening a front) |
 | `400` | the request is invalid; `error` says exactly what to fix |
 | `401` | not signed in, or the token is invalid, expired or revoked |
-| `403` | the request carries a browser origin that is not allowed, or the current password is wrong |
+| `403` | the request carries a browser origin that is not allowed, or the current password or a two-factor code is wrong |
 | `404` | no such route, or no such record **of yours** |
 | `405` | the route exists but not with that method |
 | `409` | a conflict: a taken username or email, a duplicate front name |
@@ -1040,7 +1074,13 @@ exactly as if it did not exist.
 | Method and path | Auth | What it does |
 | --- | --- | --- |
 | `POST /auth/register` | public, auth limit | create an account (201) |
-| `POST /auth/login` | public, auth limit | sign in; returns `token`, `expires_at`, `user` and sets the cookie |
+| `POST /auth/login` | public, auth limit | sign in; returns `token`, `expires_at`, `user` and sets the cookie, or `two_factor_required` and a `challenge` |
+| `POST /auth/login/2fa` | public, auth limit | `challenge`, `code` (from the app, or a recovery code); completes the sign-in |
+| `POST /auth/verify-email` | public, auth limit | `token` from the emailed link, valid for 48 hours |
+| `POST /auth/verify-email/resend` | yes, auth limit | sends the link again, at most 3 times an hour |
+| `POST /auth/2fa/setup` | yes, auth limit | `password`; returns a new `secret` and `otpauth_url` for the QR code |
+| `POST /auth/2fa/enable` | yes, auth limit | `code`; turns it on and returns ten `recovery_codes`, once |
+| `POST /auth/2fa/disable` | yes, auth limit | `password`, `code`; turns it off |
 | `POST /auth/logout` | public | clears the cookie |
 | `POST /auth/logout-all` | yes | ends every session of the player, this one included |
 | `POST /auth/password` | yes, auth limit | `current_password`, `new_password`; ends every other session and answers like a sign-in |
@@ -1168,8 +1208,8 @@ numbers, bounded lists, bounded lengths) so a malformed request is a `422`, neve
 | `POST /ml/threat/analyze` | logistic regression | heat, flagged transactions, batch yield, territories, days active | `threat_score` (0 to 100), `risk_level`, `prediction`, `recommendation` |
 | `POST /ml/yield/optimize` | bounded scalar minimisation (SciPy) | purity, effort, supply quality, lab capacity | `predicted_yield`, `optimal_effort`, `optimal_yield`, `purity_projection`, `efficiency_score` |
 | `POST /ml/laundering/analyze` | Isolation Forest plus rules | amounts, time gaps, business revenues, business type | `risk_score`, `anomaly_detected`, `suspicious_patterns`, `recommendation`, `revenue_ratio` |
-| `POST /ml/evidence` | NetworkX directed graph | empire id, source, weight, kind | the evidence summary (201) |
-| `GET /ml/evidence/{empire_id}` | NetworkX directed graph | empire id | `node_count`, `total_weight`, `top_sources` |
+| `GET /ml/ping` | none | none | `ok`; the API checks here that the service is up and the key is right |
+| `POST /ml/evidence` | NetworkX directed graph | empire id and up to 500 items (source, weight, kind) | `node_count`, `total_weight`, `top_sources` |
 
 How each model works:
 
@@ -1184,14 +1224,12 @@ How each model works:
   and readable rules add the reasons: a transfer over $50,000, near-identical amounts (standard
   deviation under $100), transfers less than an hour apart, a small business moving more than
   $20,000, or a volume above half of the declared revenue.
-- **Evidence.** Each empire has a directed graph with one edge per evidence source pointing at the
-  empire, and more evidence from the same source adds to its weight. The store keeps at most 500
-  sources per empire (the weakest is dropped first) and 10,000 empires (the least recently used
-  is dropped first).
+- **Evidence.** The API sends the empire's evidence with the request, and the service builds a
+  directed graph with one edge per source pointing at the empire; more evidence from one source adds
+  to its weight. Nothing is kept between requests, so any number of copies can answer.
 
-In the Go API, flagged transfers are added to this graph with a weight of
-`min(10, max(0.1, amount / 50,000))`; if the ML service is unavailable the evidence file is built
-from the ledger instead (`source: "local"`).
+In the Go API, each flagged transfer counts with a weight of `min(10, max(0.1, amount / 50,000))`. If
+the ML service is unavailable, the API summarises the same ledger rows itself (`source: "local"`).
 
 ---
 
@@ -1210,7 +1248,9 @@ testing conventions).
 | `/dashboard/launder` | the transfer form with a live preview of the fee, the last result and the paged ledger |
 | `/dashboard/dea` | the threat gauge, the history chart with a text alternative, the evidence file |
 | `/dashboard/legal` | the consult form with character counters and the case files |
-| `/dashboard/account` | who is signed in, password change, sign out everywhere |
+| `/dashboard/leaderboard` | the top 25 and the player's own rank |
+| `/dashboard/account` | who is signed in, two-factor sign-in, password, sign out everywhere, privacy, export, deletion |
+| `/forgot-password`, `/reset-password`, `/verify-email` | the pages behind the emails |
 
 Design notes:
 
@@ -1253,8 +1293,9 @@ features as the web client in screens built for a phone.
 | Passwords | bcrypt, limited to 72 bytes (what bcrypt can use); never returned (`json:"-"`) |
 | Account enumeration | wrong email and wrong password give the same error, and an unknown email still pays for a bcrypt comparison so the timing is the same |
 | Tokens | HS256 only, issuer and expiry checked; other algorithms are refused; every token can be revoked through the account's token version; web tokens are httpOnly, SameSite Lax and `Secure` when HTTPS is configured |
+| Two-factor sign-in | TOTP (RFC 6238); secrets are encrypted with AES-GCM and recovery codes stored as hashes; each code works once; at most 5 tries per player in 15 minutes, however many addresses they come from |
 | CORS and CSRF | exact origins only (wildcards are rejected at start-up); any request with a foreign `Origin` header is refused with 403, even for simple requests; SameSite Lax cookies |
-| Abuse | per-IP rate limits (auth 10, Saul 5, API 240 per minute), 1 MiB body limit, JSON only |
+| Abuse | per-IP rate limits (auth 10, Saul 5, API 240 per minute), counted across every copy of the API, 1 MiB body limit, JSON only |
 | Proxies | client IPs come straight from the connection unless `TRUSTED_PROXIES` lists the proxy, so `X-Forwarded-For` cannot be spoofed to dodge rate limits |
 | Input | every field is validated with explicit limits; names reject `<`, `>` and control characters; the ML service has hard bounds on every number and list |
 | Output | JSON only with `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a locked-down CSP and `Cache-Control: no-store`; the web server adds its own security headers and a CSP that only allows itself and the API; fonts are self-hosted, so pages contact no third party |
@@ -1263,8 +1304,8 @@ features as the web client in screens built for a phone.
 | Containers | non-root users in all three images, read-only file systems, no Linux capabilities, memory limits, internal networks for the database and the ML service, the database is not published to the host |
 | ML service | a shared secret compared in constant time; never exposed to clients |
 
-What is **not** covered (see the limits section): there is no email verification, no reset of a
-forgotten password and no refresh tokens. A plain "Sign out" only clears the cookie of that browser;
+What is **not** covered (see the limits section): there are no refresh tokens and no passkeys, and
+two-factor sign-in is the player's choice. A plain "Sign out" only clears the cookie of that browser;
 "Sign out everywhere" and a password change also make copied tokens worthless. The web CSP has to
 allow inline scripts, because Next.js puts them into prerendered pages.
 
@@ -1274,14 +1315,14 @@ allow inline scripts, because Next.js puts them into prerendered pages.
 
 | Suite | Tool | Count | What it covers |
 | --- | --- | --- | --- |
-| Backend | `go test` against a real PostgreSQL schema | 15 packages | rules, handlers, middleware, sessions, logging, concurrency, migrations, email, metrics, password reset, deletion, the leaderboard, a whole player journey through the router |
-| ML service | pytest | 117 tests | models, validation limits, API key, evidence store |
-| Web | Vitest, Testing Library | 340 tests in 29 files | forms, every page, the API client, helpers, the chart series |
-| Mobile | `flutter test` | 229 tests | models, providers, validators, API client, widget smoke tests |
+| Backend | `go test` against a real PostgreSQL schema | 16 packages | rules, handlers, middleware, sessions, logging, concurrency, migrations, email, metrics, password reset, deletion, the leaderboard, a whole player journey through the router |
+| ML service | pytest | 117 tests | models, validation limits, API key, evidence summary |
+| Web | Vitest, Testing Library | 353 tests in 32 files | forms, every page, the API client, helpers, the chart series |
+| Mobile | `flutter test` | 234 tests | models, providers, validators, API client, widget smoke tests |
 | Smoke test | `scripts/smoke-test.ps1` | 23 checks | a short game against the running Docker stack, including that the API really uses the ML service |
-| Browser | Playwright (`web/e2e`) | 7 tests, 10 runs (3 again at phone size) | in a real browser against the running stack: registration and every page (also at phone size), the leaderboard, data export, account deletion, and password reset through the email Mailpit caught |
+| Browser | Playwright (`web/e2e`) | 9 tests, 12 runs (3 again at phone size) | in a real browser against the running stack: registration and every page (also at phone size), the leaderboard, data export, account deletion, two-factor sign-in, and the password reset and verification emails Mailpit caught |
 
-The browser tests need the stack and, for the password reset, the `mail` profile:
+The browser tests need the stack and, for the emails, the `mail` profile:
 
 ```powershell
 docker compose --profile mail up -d --build --wait      # with SMTP_HOST=mailpit, SMTP_PORT=1025, SMTP_TLS=none and a higher RATE_LIMIT_AUTH_PER_MIN in .env
@@ -1319,7 +1360,7 @@ flowchart LR
     B --> S
     M --> S
     W --> S
-    S["Docker stack<br/>build all images with Mailpit and Prometheus,<br/>smoke test with ML required, Playwright browser tests,<br/>Prometheus scrapes the API, alert rules valid,<br/>back up and restore the database, always stop"]
+    S["Docker stack<br/>build all images with Mailpit and Prometheus,<br/>smoke test with ML required, Playwright browser tests,<br/>alert rules tested, an alert email arrives,<br/>back up and restore the database, always stop"]
 ```
 
 `security.yml` checks the dependencies for known vulnerabilities (`govulncheck`, `npm audit`,
@@ -1351,7 +1392,21 @@ cp deploy/production.env.example .env      # then fill in the domain and the thr
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
 ```
 
-Run the same commands after `git pull` to update.
+**Updates** need no downtime:
+
+```bash
+./scripts/backup-db.sh && git pull && ./scripts/deploy.sh
+```
+
+The script builds the images, starts new copies next to the old ones, waits until they are healthy and
+only then stops the old ones. When a new version does not become healthy it is removed and the old one
+keeps serving. Old and new code share the database for a moment, so a migration may add things, while
+dropping or renaming what the old code uses belongs in the release after.
+
+**Copies.** `HOS_API_REPLICAS` (2) copies of the API run behind Caddy, which skips one that does not
+accept connections. Rate limits are counted in PostgreSQL, so they hold across all copies; if the
+database cannot answer, each copy counts for itself. All of this still runs on **one server** with one
+PostgreSQL: a dead server means downtime until you restore a backup elsewhere.
 
 **Database migrations** are SQL files in `backend/internal/db/migrations`, built into the API and
 applied at start-up, in order, in one transaction, under a PostgreSQL lock (so two starting
@@ -1361,9 +1416,9 @@ the code (a rollback to an older image). To migrate as a separate deploy step:
 `docker compose run --rm backend server migrate`. Databases from 1.1.0 and older are upgraded in
 place. Back up before every upgrade.
 
-**Email.** Password reset needs an SMTP server: set `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`
+**Email.** Password reset and email verification need an SMTP server: set `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`
 and `MAIL_FROM` in `.env` (any provider works; use `SMTP_TLS=tls` for port 465). Without it the API
-starts, logs a warning and answers password reset requests with `503`. Reset links point to
+starts, logs a warning and answers those requests with `503`. Links point to
 `PUBLIC_WEB_URL` (by default `https://HOS_DOMAIN`) and carry the token after `#`, so it never
 reaches a server log. For development, `docker compose --profile mail up -d` starts
 [Mailpit](https://mailpit.axllent.org) at http://localhost:8025, which catches every email.
@@ -1372,14 +1427,30 @@ reaches a server log. For development, `docker compose --profile mail up -d` sta
 requests by route and status, latencies, game events (cooks, laundering, raids, sign-ups, deletions),
 calls to the ML service and to Claude, emails, and the database pool. `--profile monitoring` starts
 Prometheus with the rules in `deploy/prometheus/alerts.yml` (API down, error rate, latency,
-database pool, ML service, Claude, email) on `127.0.0.1:9091`; reach it from your computer with
-`ssh -L 9091:localhost:9091 your-server`. Prometheus only evaluates the rules: add an Alertmanager
-(see `deploy/prometheus/prometheus.yml`) to be paged.
+database pool, ML service, Claude, email) on `127.0.0.1:9091`, and Alertmanager on `127.0.0.1:9093`;
+reach them from your computer with `ssh -L 9091:localhost:9091 -L 9093:localhost:9093 your-server`.
+`deploy/production.env.example` turns the profile on.
+
+**Being told.** Set `ALERT_EMAIL_TO`, `ALERT_SLACK_WEBHOOK` or both; without them Alertmanager warns
+in its log that alerts reach nobody. Alerting on the server itself cannot report that the server is
+gone, so also set `ALERT_HEARTBEAT_URL` to a check at a service such as healthchecks.io, which warns
+you when the calls stop. Errors go to Sentry (or a compatible service) when `SENTRY_DSN` is set.
 
 **Accounts.** Players can download everything stored about them and delete their account from the
-account page or the app. Deletion removes every row of the player in one transaction. The ML service
-keeps an in-memory evidence graph per empire id; it is never shown to anyone else (ids are not
-reused) and is gone at its next restart.
+account page or the app. Deletion removes every row of the player in one transaction. The ML
+service stores nothing.
+
+A player who lost both the phone and the recovery codes can sign in again after you turn two-factor
+sign-in off for them. Make sure first that the request really comes from that player:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' <<'SQL'
+BEGIN;
+DELETE FROM recovery_codes WHERE user_id = (SELECT id FROM users WHERE email = 'player@example.com');
+UPDATE users SET totp_secret = NULL, two_factor_enabled_at = NULL WHERE email = 'player@example.com';
+COMMIT;
+SQL
+```
 
 To rehearse on your own computer, set `HOS_DOMAIN=localhost`. Caddy then uses a certificate the
 browser warns about. If ports 80 and 443 are taken, also set for example `HOS_HTTP_PORT=8088`,
@@ -1407,8 +1478,21 @@ neither of them to the internet.
 `COOKIE_SECURE=true`, and give the API your public address in `CORS_ALLOWED_ORIGINS`, your proxy's
 address in `TRUSTED_PROXIES`, and build the web image with the matching `NEXT_PUBLIC_API_URL`.
 
-The rate limiter and the ML evidence graph are held in memory, so run **one** API instance and
-one ML instance unless you move those to shared storage (see the limits section).
+**How much can it take?** `scripts/load-test.js` ([k6](https://k6.io)) plays the game with many signed-in
+players at once: state, threat, cooking, ledger and leaderboard, with a pause of about two seconds a round.
+Measured through Caddy with two API copies, rate limits off, on one laptop (Core i7-7500U, 2 cores)
+that also ran the load generator, the database and everything else:
+
+| Active players | Requests per second | Median | 95th percentile | Failed |
+| --- | --- | --- | --- | --- |
+| 25 | 48 | 14 ms | 188 ms | 0 |
+| 50 | 77 | 25 ms | 572 ms | 0 |
+| 100 | 107 | 61 ms | 1.4 s | 0 |
+
+Repeated runs differed by a factor of two in the 95th percentile, so read these as an order of
+magnitude and measure again on your own server. The script fails above 500 ms.
+Replacing every service with `deploy.sh`, and trying to deploy a version that does not start, each lost
+0 of 5,202 requests.
 
 ---
 
@@ -1446,17 +1530,19 @@ one ML instance unless you move those to shared storage (see the limits section)
   and a linear model stays accurate at the corners of the input space (maximum heat, no
   territory, a brand-new empire) where real players live. A tree ensemble was less accurate
   there. Positive weights also guarantee monotonic behaviour.
-- *Why additive migrations only?* They are safe to run on every start. A migration tool would be
-  the next step once the schema needs destructive changes.
+- *Why count rate limits in PostgreSQL and not in Redis?* It is already there. One small write per
+  request to a table that skips the write-ahead log is cheap at this scale, and a blocked client costs
+  no write at all. Redis would be one more thing to run, secure and watch.
+- *Why one ML copy?* The game works without it, so a second one buys little.
 
 **Known limits**
 
-- The rate limiter is in memory and per process, and so is the ML evidence graph; a restart of the
-  ML service forgets the graph (the API then rebuilds the evidence file from the ledger).
+- Everything runs on one server with one PostgreSQL: no failover to a second machine.
+- Logs stay on the server (rotated by Docker); there is no central log store. Sentry covers the API
+  only, not the browser, the app or the ML service.
 - ML models are trained on synthetic data at start-up, not on real player behaviour.
 - There are no refresh tokens, so a session lasts at most `JWT_TTL_HOURS`.
-- There is no email verification and no way to reset a forgotten password: both need a mail service.
-- The mobile app has no account page yet; change the password in the web client.
+- The mobile app cannot change the password; use the web client.
 - The game is single-player: players do not interact with each other.
 - The web and mobile clients are not translated; all text is English.
 - Money is stored as `float64` and rounded to cents; fine for a game, not for a bank.
@@ -1493,6 +1579,17 @@ committed. [`CHANGELOG.md`](CHANGELOG.md) lists every breaking API change.
 | 19 | Production deployment: Caddy with automatic HTTPS, hardened containers, backup and restore |
 | 20 | CI: formatting, production configuration, restore test, vulnerability scans, Dependabot |
 | 21 | Screenshots, documentation and the 1.1.0 changelog |
+| 22 | Accounts and operations: versioned migrations, metrics, password reset, deletion and export, leaderboard |
+| 23 | Web: reset pages, privacy, export and deletion, leaderboard, Playwright |
+| 24 | Mobile: forgot password, account deletion, leaderboard |
+| 25 | Prometheus with alert rules, Mailpit, browser tests in CI |
+| 26 | Documentation, screenshots and the 1.2.0 changelog |
+| 27 | Several copies of the API: shared rate limits; two-factor sign-in, email verification, Sentry |
+| 28 | The ML service keeps no state |
+| 29 | Web: two-factor sign-in, email verification |
+| 30 | Mobile: two-factor sign-in, email verification |
+| 31 | Two API copies behind Caddy, deploys without downtime, Alertmanager, load test |
+| 32 | Documentation, screenshots and the 1.3.0 changelog |
 
 ---
 
@@ -1500,18 +1597,15 @@ committed. [`CHANGELOG.md`](CHANGELOG.md) lists every breaking API change.
 
 Ideas that fit the current design, roughly in order of value:
 
-- **Multiplayer.** A leaderboard first (the public statistics already aggregate the whole
-  game), then rival empires that can compete for territory.
-- **Shared infrastructure.** Move the rate limiter and the evidence graph to Redis so the API and
-  the ML service can run in several instances.
+- **Multiplayer.** Rival empires that can compete for territory, on top of the leaderboard.
+- **A second server.** A managed or replicated PostgreSQL, then copies of the API on two machines.
 - **Real training data.** Log anonymised game states and retrain the threat model on them.
-- **Account recovery.** Email verification and password reset, then refresh tokens.
+- **Sign-in.** Refresh tokens and passkeys.
 - **Game depth.** Random events, distribution routes, an item and upgrade tree, and a
   Saul-assisted way to dismiss open cases.
 - **Flutter upgrades.** The mobile job already runs on the latest stable Flutter; when that stays
   green for a while, raise the pinned version.
-- **Observability.** Metrics and tracing across the API and the ML service, on top of the structured
-  logs.
+- **Observability.** A central log store, tracing, and error tracking in the browser and the app.
 
 ---
 

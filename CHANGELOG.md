@@ -4,6 +4,40 @@ The section 1.0.0 lists all notable changes compared with the project as it was 
 (the original scaffold plus its README). Dates are left out on purpose: the version is released
 as one piece. The tag `v1.0.0` carries the date.
 
+## 1.3.0
+
+No breaking changes for players: existing accounts, tokens and clients keep working. Operators: the
+API and the ML service have to be updated together (the evidence route changed), and the database is
+upgraded at the first start. Back up before upgrading. In the production stack containers no longer
+have fixed names such as `hos-backend`; use `docker compose logs backend`.
+
+### Added
+
+- **Two-factor sign-in** with any authenticator app, in both clients: `POST /auth/2fa/setup`,
+  `/enable` and `/disable`, `POST /auth/login/2fa`, ten single-use recovery codes, encrypted secrets
+  (`TWO_FACTOR_KEY`), and at most 5 tries per player in 15 minutes.
+- **Email verification.** New players get a link that is valid for 48 hours; `POST /auth/verify-email`
+  and `/resend`. `REQUIRE_VERIFIED_EMAIL=true` keeps unverified players away from Saul.
+- **Several copies of the API.** Rate limits are counted in PostgreSQL. The production stack runs two
+  copies behind Caddy (`HOS_API_REPLICAS`), and `scripts/deploy.sh` updates it without downtime and
+  goes back when the new version is not healthy.
+- **Alertmanager** in the `monitoring` profile sends alerts by email or Slack (`ALERT_EMAIL_TO`,
+  `ALERT_SLACK_WEBHOOK`) and calls a dead man's switch (`ALERT_HEARTBEAT_URL`). The alert rules have tests.
+- **Error tracking** with Sentry or a compatible service (`SENTRY_DSN`) in the API.
+- **Load test** with k6 in `scripts/load-test.js`.
+
+### Changed
+
+- The ML service keeps no state: `POST /ml/evidence` takes all evidence and answers with the summary,
+  and `GET /ml/evidence/{empire_id}` is gone. `GET /ml/ping` checks the API key.
+- `DATABASE_MAX_CONNS` sets the size of the connection pool.
+- On shutdown the API lets the proxy drop its connections first, so a deploy loses no requests.
+- A long wait after too many tries is shown in minutes.
+
+### Fixed
+
+- The alert for undelivered emails could never fire: it looked for a label value the API does not use.
+
 ## 1.2.0
 
 No breaking changes for players. Operators: the API now manages the schema with versioned SQL
