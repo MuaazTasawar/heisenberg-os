@@ -1,0 +1,83 @@
+# Tests of the alert rules: promtool test rules alerts_test.yml
+# The series below are named exactly as the API exports them, so a renamed metric or label fails here.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 30s
+
+tests:
+  - name: one of two copies is down
+    interval: 30s
+    input_series:
+      - series: 'up{job="backend", instance="10.0.0.2:9090"}'
+        values: "1x40"
+      - series: 'up{job="backend", instance="10.0.0.3:9090"}'
+        values: "0x40"
+    alert_rule_test:
+      - { eval_time: 10m, alertname: APIDown, exp_alerts: [] }
+      - eval_time: 10m
+        alertname: APICopyDown
+        exp_alerts:
+          - exp_labels: { severity: warning, job: backend, instance: "10.0.0.3:9090" }
+            exp_annotations:
+              summary: One copy of the API does not answer on its metrics port
+              description: "Copy 10.0.0.3:9090. Check `docker compose ps backend` and `docker compose logs backend`."
+
+  - name: every copy is gone
+    interval: 30s
+    input_series:
+      - series: 'up{job="backend", instance="10.0.0.2:9090"}'
+        values: "1x4 _x40"
+    alert_rule_test:
+      - { eval_time: 2m, alertname: APIDown, exp_alerts: [] }
+      - eval_time: 10m
+        alertname: APIDown
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: No copy of the API answers
+              description: "The game is down. Check `docker compose ps backend` and `docker compose logs backend`."
+
+  - name: emails fail, spread over the copies
+    interval: 1m
+    input_series:
+      - series: 'heisenberg_emails_total{job="backend", instance="a", kind="password_reset", outcome="failed"}'
+        values: "0+1x10"
+      - series: 'heisenberg_emails_total{job="backend", instance="b", kind="verify_email", outcome="failed"}'
+        values: "0+1x10"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EmailsFailing
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: Emails (password reset, verification) are not being delivered
+              description: "Check the SMTP_* settings and the mail provider; the API log has the SMTP error."
+
+  - name: one request in ten fails
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="backend", method="GET", route="/api/v1/game/state", status="200"}'
+        values: "0+90x30"
+      - series: 'http_requests_total{job="backend", method="GET", route="/api/v1/game/state", status="500"}'
+        values: "0+10x30"
+    promql_expr_test:
+      - expr: ALERTS{alertname="APIServerErrors", alertstate="firing"}
+        eval_time: 20m
+        exp_samples:
+          - labels: 'ALERTS{alertname="APIServerErrors", alertstate="firing", severity="critical"}'
+            value: 1
+
+  - name: the ML service fails
+    interval: 1m
+    input_series:
+      - series: 'heisenberg_upstream_requests_total{job="backend", upstream="ml", outcome="error"}'
+        values: "0+5x40"
+      - series: 'heisenberg_upstream_requests_total{job="backend", upstream="ml", outcome="ok"}'
+        values: "0+5x40"
+    promql_expr_test:
+      - expr: ALERTS{alertname="MLServiceFailing", alertstate="firing"}
+        eval_time: 30m
+        exp_samples:
+          - labels: 'ALERTS{alertname="MLServiceFailing", alertstate="firing", severity="warning"}'
+            value: 1

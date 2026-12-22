@@ -139,6 +139,7 @@ jobs:
             echo "SMTP_HOST=mailpit"
             echo "SMTP_PORT=1025"
             echo "SMTP_TLS=none"
+            echo "ALERT_EMAIL_TO=oncall@example.com"
           } > .env
       - name: Validate the compose file
         run: docker compose config --quiet
@@ -147,9 +148,18 @@ jobs:
           HOS_DOMAIN: localhost
         run: |
           docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
-          docker run --rm -e HOS_DOMAIN -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
+          docker run --rm -e HOS_DOMAIN -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11-alpine caddy validate --config /etc/caddy/Caddyfile
       - name: Check the Prometheus configuration and alert rules
-        run: docker run --rm -v "$PWD/deploy/prometheus:/cfg:ro" --entrypoint promtool prom/prometheus:v3.8.1 check config /cfg/prometheus.yml
+        run: |
+          docker run --rm -v "$PWD/deploy/prometheus:/cfg:ro" --entrypoint promtool prom/prometheus:v3.8.1 check config /cfg/prometheus.yml
+          docker run --rm -v "$PWD/deploy/prometheus:/cfg:ro" --entrypoint promtool prom/prometheus:v3.8.1 test rules /cfg/alerts_test.yml
+      - name: Check every way to configure Alertmanager
+        run: |
+          check() { docker run --rm -v "$PWD/deploy/alertmanager:/cfg:ro" --entrypoint sh "$@" prom/alertmanager:v0.31.0 /cfg/start.sh check; }
+          check
+          check -e ALERT_EMAIL_TO=a@example.com -e SMTP_HOST=smtp.example.com -e MAIL_FROM="Heisenberg's OS <b@example.com>" -e SMTP_USERNAME=u -e SMTP_PASSWORD=p
+          check -e ALERT_SLACK_WEBHOOK=https://hooks.slack.com/services/T/B/X -e ALERT_HEARTBEAT_URL=https://hc-ping.com/x
+          ! check -e ALERT_EMAIL_TO=a@example.com
       - name: Build and start every service (waits for the health checks)
         run: docker compose --profile mail --profile monitoring up -d --build --wait --wait-timeout 300
       - name: Smoke test
@@ -178,6 +188,15 @@ jobs:
             sleep 3
           done
           echo "Prometheus does not see the API"; exit 1
+      - name: An alert reaches the mailbox
+        run: |
+          curl -fsS -X POST -H 'Content-Type: application/json' http://localhost:9093/api/v2/alerts \
+            -d '[{"labels":{"alertname":"CITest","severity":"warning"},"annotations":{"summary":"Test alert from CI"}}]'
+          for _ in $(seq 1 25); do
+            curl -fsS 'http://localhost:8025/api/v1/search?query=to:oncall@example.com' | grep -q CITest && exit 0
+            sleep 3
+          done
+          echo "The alert email did not arrive"; exit 1
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

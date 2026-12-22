@@ -3,12 +3,21 @@ groups:
   - name: heisenberg-api
     rules:
       - alert: APIDown
-        expr: up{job="backend"} == 0
+        # Stopped copies disappear from DNS, so "no copy is up" can also mean "there is nothing to scrape".
+        expr: absent(up{job="backend"} == 1)
         for: 2m
         labels: { severity: critical }
         annotations:
-          summary: The API does not answer on its metrics port
-          description: "Check `docker compose ps backend` and `docker compose logs backend`."
+          summary: No copy of the API answers
+          description: "The game is down. Check `docker compose ps backend` and `docker compose logs backend`."
+
+      - alert: APICopyDown
+        expr: up{job="backend"} == 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: One copy of the API does not answer on its metrics port
+          description: "Copy {{ $labels.instance }}. Check `docker compose ps backend` and `docker compose logs backend`."
 
       - alert: APIServerErrors
         expr: |
@@ -35,7 +44,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: Requests are queueing for a database connection
-          description: "More than 50 waits in 5 minutes for one of the 25 pooled connections. Find the slow queries (pg_stat_statements) before raising the pool size in internal/db."
+          description: "More than 50 waits in 5 minutes for a pooled connection. Find the slow queries (pg_stat_statements) before raising DATABASE_MAX_CONNS."
 
   - name: heisenberg-dependencies
     rules:
@@ -60,8 +69,18 @@ groups:
           description: "An expired ANTHROPIC_API_KEY or an exhausted quota answers 401 or 429; the API log says which."
 
       - alert: EmailsFailing
-        expr: increase(heisenberg_emails_total{outcome="error"}[30m]) > 3
+        expr: sum(increase(heisenberg_emails_total{outcome="failed"}[30m])) > 3
         labels: { severity: warning }
         annotations:
-          summary: Password reset emails are not being delivered
+          summary: Emails (password reset, verification) are not being delivered
           description: "Check the SMTP_* settings and the mail provider; the API log has the SMTP error."
+
+  - name: heartbeat
+    rules:
+      # Always fires. Alertmanager passes it to ALERT_HEARTBEAT_URL, a service that raises the alarm
+      # when it stops hearing from us: the only way to learn that this whole server is down.
+      - alert: Heartbeat
+        expr: vector(1)
+        labels: { severity: none }
+        annotations:
+          summary: The monitoring works

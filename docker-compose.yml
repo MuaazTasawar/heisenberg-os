@@ -7,11 +7,12 @@
 # and `npm run dev` / `go run` can run side by side. The database is not published at all.
 #
 # Optional extras, started by profile:
-#   docker compose --profile mail up -d         Mailpit: catches every email (password reset) at
+#   docker compose --profile mail up -d         Mailpit: catches every email (reset, alerts) at
 #                                               http://localhost:8025; set SMTP_HOST=mailpit,
 #                                               SMTP_PORT=1025 and SMTP_TLS=none in .env
 #   docker compose --profile monitoring up -d   Prometheus with the alert rules of deploy/prometheus
-#                                               at http://localhost:9091
+#                                               at http://localhost:9091 and Alertmanager, which
+#                                               emails or Slacks the alerts, at http://localhost:9093
 #
 # For a real server with HTTPS see docker-compose.prod.yml.
 name: heisenberg-os-stack
@@ -63,7 +64,7 @@ services:
       context: ./backend
       args:
         # Shown by the heisenberg_build_info metric.
-        VERSION: ${HOS_VERSION:-1.2.0}
+        VERSION: ${HOS_VERSION:-1.3.0}
     image: heisenberg-os/backend:local
     container_name: hos-backend
     mem_limit: 256m
@@ -81,6 +82,9 @@ services:
       PORT: "8080"
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-heisenberg_os}?sslmode=disable
       JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env (at least 32 characters - openssl rand -hex 32)}"
+      # Empty means JWT_SECRET. Set it to the old JWT_SECRET before ever changing that one.
+      TWO_FACTOR_KEY: ${TWO_FACTOR_KEY:-}
+      DATABASE_MAX_CONNS: ${DATABASE_MAX_CONNS:-20}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       CORS_ALLOWED_ORIGINS: http://localhost:${HOS_WEB_PORT:-3100}
       ML_SERVICE_URL: http://ml-service:8000
@@ -93,7 +97,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Prometheus metrics, on the private monitoring network only.
       METRICS_PORT: "9090"
-      # Password reset by email; off while SMTP_HOST is empty.
+      # Password reset and email verification; off while SMTP_HOST is empty.
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_TLS: ${SMTP_TLS:-starttls}
@@ -101,6 +105,10 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-Heisenberg OS <no-reply@heisenberg.localhost>}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:${HOS_WEB_PORT:-3100}}
+      # true: only players with a verified address may consult Saul.
+      REQUIRE_VERIFIED_EMAIL: ${REQUIRE_VERIFIED_EMAIL:-false}
+      # Reports every error to Sentry; empty turns it off.
+      SENTRY_DSN: ${SENTRY_DSN:-}
     ports:
       - "${HOS_API_PORT:-8180}:8080"
     # public: reachable from the host and the internet (Saul, the mail server); data and ml:
@@ -166,6 +174,40 @@ services:
       - "127.0.0.1:${HOS_PROMETHEUS_PORT:-9091}:9090"
     networks: [monitoring, public]
 
+  alertmanager:
+    image: prom/alertmanager:v0.31.0
+    container_name: hos-alertmanager
+    profiles: [monitoring]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    mem_limit: 128m
+    entrypoint: ["sh", "/etc/alertmanager/start.sh"]
+    environment:
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      ALERT_SLACK_WEBHOOK: ${ALERT_SLACK_WEBHOOK:-}
+      ALERT_HEARTBEAT_URL: ${ALERT_HEARTBEAT_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-Heisenberg OS <no-reply@heisenberg.localhost>}
+    volumes:
+      - ./deploy/alertmanager:/etc/alertmanager:ro
+      - hos-alertmanager:/alertmanager
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9093/-/ready"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    # Only on this machine, like Prometheus. Alerts are silenced here.
+    ports:
+      - "127.0.0.1:${HOS_ALERTMANAGER_PORT:-9093}:9093"
+    networks: [monitoring, public]
+
 networks:
   public: {}
   # internal: containers on these networks cannot reach the internet or the host.
@@ -180,3 +222,4 @@ volumes:
   hos-pgdata:
     name: hos-pgdata
   hos-prometheus: {}
+  hos-alertmanager: {}

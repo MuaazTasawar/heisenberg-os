@@ -2,7 +2,23 @@
 # (ports 80 and 443 have to be reachable from the internet) and redirects HTTP to HTTPS.
 # HOS_DOMAIN=localhost gives a self-signed certificate, for a rehearsal on your own computer.
 {
-	admin off
+	# Only for `caddy reload` inside the container (scripts/deploy.sh).
+	admin unix//config/admin.sock
+}
+
+# Every running copy of a service. Docker's DNS lists them, so copies come and go without touching
+# this file. A copy that does not accept the connection is skipped and the request goes to another.
+(copies) {
+	dynamic a {args[0]} {args[1]} {
+		refresh 2s
+	}
+	lb_policy least_conn
+	lb_try_duration 10s
+	lb_try_interval 100ms
+	fail_duration 10s
+	transport http {
+		dial_timeout 2s
+	}
 }
 
 {$HOS_DOMAIN} {
@@ -14,10 +30,14 @@
 
 	# The API. /healthz and /livez are not forwarded: they are for Docker, not for visitors.
 	handle /api/* {
-		reverse_proxy backend:8080
+		reverse_proxy {
+			import copies backend 8080
+		}
 	}
 
 	handle {
-		reverse_proxy web:3000
+		reverse_proxy {
+			import copies web 3000
+		}
 	}
 }
