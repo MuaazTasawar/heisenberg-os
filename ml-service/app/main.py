@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routers import evidence, laundering, threat, yield_optimizer
 from app.security import require_api_key
 
-VERSION = "2.0.0"
+VERSION = "3.0.0"
 
 app = FastAPI(title="Heisenberg OS — ML Service", version=VERSION)
 
@@ -27,6 +27,12 @@ app.include_router(threat.router, prefix="/ml/threat", tags=["DEA Threat"], depe
 app.include_router(evidence.router, prefix="/ml/evidence", tags=["DEA Evidence"], dependencies=_secured)
 app.include_router(yield_optimizer.router, prefix="/ml/yield", tags=["Yield Optimizer"], dependencies=_secured)
 app.include_router(laundering.router, prefix="/ml/laundering", tags=["Laundering Detector"], dependencies=_secured)
+
+
+@app.get("/ml/ping", tags=["Health"], dependencies=_secured)
+def ping():
+    """Answers only callers with the right key, which the public /health cannot tell them."""
+    return {"status": "ok"}
 
 
 @app.get("/health", tags=["Health"])

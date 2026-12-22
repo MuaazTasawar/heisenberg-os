@@ -25,11 +25,15 @@ class ThreatOutput(BaseModel):
 
 
 # ------------------------------------------------------------ DEA evidence
-class EvidenceIn(BaseModel):
-    empire_id: int = Field(ge=0)
+class EvidenceItem(BaseModel):
     source: str = Field(min_length=1, max_length=80)
     weight: float = Field(default=1.0, gt=0, le=1000, allow_inf_nan=False)
     kind: str = Field(default="transaction", min_length=1, max_length=40)
+
+
+class EvidenceIn(BaseModel):
+    empire_id: int = Field(ge=0)
+    items: List[EvidenceItem] = Field(max_length=500)
 
 
 class EvidenceSource(BaseModel):

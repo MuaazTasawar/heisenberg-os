@@ -7,14 +7,14 @@ ENDPOINTS = [
                             "supply_quality": 80, "lab_capacity": 100}),
     ("/ml/laundering/analyze", {"amounts": [1000], "business_revenues": [5000],
                                 "time_gaps": [24], "business_type": "restaurant"}),
-    ("/ml/evidence", {"empire_id": 424242, "source": "tx:health", "weight": 1}),
+    ("/ml/evidence", {"empire_id": 424242, "items": [{"source": "tx:health", "weight": 1}]}),
 ]
 
 
 def test_health_is_open_and_reports_version(client):
     body = client.get("/health").json()
     assert body["status"] == "alive"
-    assert body["version"] == "2.0.0"
+    assert body["version"] == "3.0.0"
     assert body["auth_required"] is False
 
 
@@ -52,10 +52,10 @@ def test_health_stays_open_even_when_a_key_is_required(client, monkeypatch):
     assert client.get("/health").status_code == 200
 
 
-def test_evidence_lookup_is_protected_too(client, monkeypatch):
+def test_ping_needs_the_key(client, monkeypatch):
     monkeypatch.setenv("ML_API_KEY", "s3cret")
-    assert client.get("/ml/evidence/1").status_code == 401
-    assert client.get("/ml/evidence/1", headers={"X-API-Key": "s3cret"}).status_code == 200
+    assert client.get("/ml/ping").status_code == 401
+    assert client.get("/ml/ping", headers={"X-API-Key": "s3cret"}).status_code == 200
 
 
 def test_no_cors_headers_by_default(client):

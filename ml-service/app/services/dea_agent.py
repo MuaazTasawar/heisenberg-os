@@ -1,4 +1,4 @@
-"""DEA threat model and evidence graph.
+"""DEA threat model and evidence graph. Nothing here remembers anything between requests.
 
 The classifier is trained at start-up on synthetic data with a fixed seed, so the same
 input always produces the same score. Labels are drawn from a smooth probability curve
@@ -10,9 +10,7 @@ where real game states live (maximum heat, no territory, brand-new empire). All 
 coefficients are positive, so more heat, flagged transactions, yield, territory or time
 active can never *lower* the threat.
 """
-import threading
-from collections import OrderedDict
-from typing import Dict, List
+from typing import Dict, Iterable, Tuple
 
 import networkx as nx
 import numpy as np
@@ -37,63 +35,37 @@ def risk_band(score: float):
     raise AssertionError("unreachable")
 
 
-class EvidenceStore:
-    """Per-empire evidence graphs: one edge from every evidence source to the empire node."""
+def summarize_evidence(empire_id: int, items: Iterable[Tuple[str, float, str]], top: int = 5) -> Dict:
+    """Build the evidence graph of one empire (an edge from every source to the empire) and sum it up.
 
-    MAX_EDGES_PER_EMPIRE = 500
-    MAX_EMPIRES = 10_000
-
-    def __init__(self) -> None:
-        self._graphs: "OrderedDict[int, nx.DiGraph]" = OrderedDict()
-        self._lock = threading.Lock()
-
-    @staticmethod
-    def _target(empire_id: int) -> str:
-        return f"empire:{empire_id}"
-
-    def add(self, empire_id: int, source: str, weight: float, kind: str = "transaction") -> None:
-        target = self._target(empire_id)
-        with self._lock:
-            graph = self._graphs.get(empire_id)
-            if graph is None:
-                graph = nx.DiGraph()
-                graph.add_node(target, kind="empire")
-                self._graphs[empire_id] = graph
-                if len(self._graphs) > self.MAX_EMPIRES:
-                    self._graphs.popitem(last=False)
-            if graph.has_edge(source, target):
-                graph[source][target]["weight"] += weight
-            else:
-                if graph.number_of_edges() >= self.MAX_EDGES_PER_EMPIRE:
-                    weakest = min(graph.in_edges(target, data="weight"), key=lambda e: e[2])[0]
-                    graph.remove_node(weakest)
-                graph.add_node(source, kind=kind)
-                graph.add_edge(source, target, weight=weight)
-            self._graphs.move_to_end(empire_id)
-
-    def summary(self, empire_id: int, top: int = 5) -> Dict:
-        target = self._target(empire_id)
-        with self._lock:
-            graph = self._graphs.get(empire_id)
-            if graph is None:
-                return {"empire_id": empire_id, "node_count": 0, "total_weight": 0.0, "top_sources": []}
-            edges = [(src, w) for src, _, w in graph.in_edges(target, data="weight")]
-            kinds = {src: graph.nodes[src].get("kind", "transaction") for src, _ in edges}
-        edges.sort(key=lambda e: (-e[1], e[0]))
-        return {
-            "empire_id": empire_id,
-            "node_count": len(edges),
-            "total_weight": round(sum(w for _, w in edges), 2),
-            "top_sources": [
-                {"source": src, "kind": kinds[src], "weight": round(w, 2)} for src, w in edges[:top]
-            ],
-        }
+    The caller sends all the evidence every time and nothing is kept here, so any number of copies
+    of this service can answer, a restart loses nothing, and a deleted player leaves nothing behind.
+    """
+    target = f"empire:{empire_id}"
+    graph = nx.DiGraph()
+    graph.add_node(target, kind="empire")
+    for source, weight, kind in items:
+        # Sources get their own namespace: one called "empire:1" must not become the empire itself.
+        node = ("source", source)
+        if graph.has_edge(node, target):
+            graph[node][target]["weight"] += weight
+        else:
+            graph.add_node(node, kind=kind)
+            graph.add_edge(node, target, weight=weight)
+    edges = sorted(graph.in_edges(target, data="weight"), key=lambda e: (-e[2], e[0][1]))
+    return {
+        "empire_id": empire_id,
+        "node_count": len(edges),
+        "total_weight": round(sum(w for _, _, w in edges), 2),
+        "top_sources": [
+            {"source": node[1], "kind": graph.nodes[node]["kind"], "weight": round(w, 2)} for node, _, w in edges[:top]
+        ],
+    }
 
 
 class DEAAgent:
     def __init__(self) -> None:
         self.model = LogisticRegression(C=100.0, max_iter=1000)
-        self.evidence = EvidenceStore()
         self._train()
 
     def _train(self) -> None:

@@ -1,19 +1,12 @@
-from fastapi import APIRouter, Path
+from fastapi import APIRouter
 
 from app.models.schemas import EvidenceIn, EvidenceSummary
-from app.services.dea_agent import dea_agent
+from app.services.dea_agent import summarize_evidence
 
 router = APIRouter()
 
 
-@router.post("", response_model=EvidenceSummary, status_code=201)
-def add_evidence(data: EvidenceIn):
-    """Record one piece of evidence (for example a flagged transaction) against an empire."""
-    dea_agent.evidence.add(data.empire_id, data.source, data.weight, data.kind)
-    return dea_agent.evidence.summary(data.empire_id)
-
-
-@router.get("/{empire_id}", response_model=EvidenceSummary)
-def get_evidence(empire_id: int = Path(ge=0)):
-    """The DEA's evidence file on one empire: strongest sources first."""
-    return dea_agent.evidence.summary(empire_id)
+@router.post("", response_model=EvidenceSummary)
+def analyze_evidence(data: EvidenceIn):
+    """The DEA's evidence file on one empire, from all its evidence: strongest sources first."""
+    return summarize_evidence(data.empire_id, ((i.source, i.weight, i.kind) for i in data.items))
