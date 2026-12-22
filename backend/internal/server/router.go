@@ -74,11 +74,11 @@ func New(cfg *config.Config) *gin.Engine {
 		middleware.MaxBody(maxBodyBytes),
 		middleware.RequireJSON(),
 		middleware.CheckOrigin(cfg.CORSOrigins),
-		middleware.RateLimit(cfg.RateAPIPerMin, time.Minute),
+		middleware.RateLimit("api", cfg.RateAPIPerMin, time.Minute),
 	)
 
 	authHandler := auth.NewHandler(cfg, NewMailer(cfg))
-	authLimit := middleware.RateLimit(cfg.RateAuthPerMin, time.Minute)
+	authLimit := middleware.RateLimit("auth", cfg.RateAuthPerMin, time.Minute)
 	authHandler.Public(api, authLimit)
 	game.RegisterPublicRoutes(api)
 
@@ -88,7 +88,11 @@ func New(cfg *config.Config) *gin.Engine {
 	empire.RegisterRoutes(protected)
 	dea.RegisterRoutes(protected)
 	laundering.RegisterRoutes(protected)
-	legal.RegisterRoutes(protected, middleware.RateLimit(cfg.RateLegalPerMin, time.Minute))
+	consultGuards := []gin.HandlerFunc{middleware.RateLimit("legal", cfg.RateLegalPerMin, time.Minute)}
+	if cfg.RequireVerifiedEmail {
+		consultGuards = append(consultGuards, auth.RequireVerifiedEmail)
+	}
+	legal.RegisterRoutes(protected, consultGuards...)
 
 	return r
 }

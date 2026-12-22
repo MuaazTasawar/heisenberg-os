@@ -100,6 +100,10 @@ type api struct {
 func newAPI(t *testing.T, tweak ...func(*config.Config)) *api {
 	t.Helper()
 	openTestDB(t)
+	// Every test client has the same address, and the limits are kept in the database.
+	if err := db.DB.Exec("DELETE FROM rate_limits").Error; err != nil {
+		t.Fatal(err)
+	}
 	gin.SetMode(gin.TestMode)
 
 	secret := make([]byte, 32)
@@ -314,8 +318,8 @@ func fakeML(t *testing.T, key string, threatStatus int, threatBody string) strin
 		case r.URL.Path == "/ml/threat/analyze":
 			w.WriteHeader(threatStatus)
 			_, _ = w.Write([]byte(threatBody))
-		case strings.HasPrefix(r.URL.Path, "/ml/evidence/"):
-			_, _ = w.Write([]byte(`{"empire_id":0,"node_count":0,"total_weight":0,"top_sources":[]}`))
+		case r.URL.Path == "/ml/ping":
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -329,6 +333,8 @@ func fakeML(t *testing.T, key string, threatStatus int, threatBody string) strin
 var publicRoutes = map[string]bool{
 	"POST /api/v1/auth/register":               true,
 	"POST /api/v1/auth/login":                  true,
+	"POST /api/v1/auth/login/2fa":              true,
+	"POST /api/v1/auth/verify-email":           true,
 	"POST /api/v1/auth/logout":                 true,
 	"GET /api/v1/stats":                        true,
 	"GET /api/v1/leaderboard":                  true,
@@ -375,13 +381,19 @@ func TestTheRouteTableIsWhatWeExpect(t *testing.T) {
 		"GET /healthz",
 		"GET /livez",
 		"PATCH /api/v1/auth/me",
+		"POST /api/v1/auth/2fa/disable",
+		"POST /api/v1/auth/2fa/enable",
+		"POST /api/v1/auth/2fa/setup",
 		"POST /api/v1/auth/login",
+		"POST /api/v1/auth/login/2fa",
 		"POST /api/v1/auth/logout",
 		"POST /api/v1/auth/logout-all",
 		"POST /api/v1/auth/password",
 		"POST /api/v1/auth/password-reset",
 		"POST /api/v1/auth/password-reset/confirm",
 		"POST /api/v1/auth/register",
+		"POST /api/v1/auth/verify-email",
+		"POST /api/v1/auth/verify-email/resend",
 		"POST /api/v1/empire/cook",
 		"POST /api/v1/empire/front",
 		"POST /api/v1/empire/territory",

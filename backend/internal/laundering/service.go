@@ -180,24 +180,7 @@ func Launder(ctx context.Context, userID, businessID uint, amount float64) (*Res
 	}
 	res.Empire = updated
 
-	if res.Transaction.Flagged {
-		recordEvidence(res.Transaction)
-	}
 	return &res, nil
-}
-
-// recordEvidence adds a flagged transfer to the DEA's evidence file on the ML service. It
-// happens after the transaction committed and is best effort: the game goes on without it.
-func recordEvidence(tx models.Transaction) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	weight := round2(math.Min(10, math.Max(0.1, tx.Amount/50_000)))
-	_, _ = mlclient.Default().AddEvidence(ctx, mlclient.EvidenceInput{
-		EmpireID: tx.EmpireID,
-		Source:   fmt.Sprintf("tx:%d", tx.ID),
-		Weight:   weight,
-		Kind:     "transaction",
-	})
 }
 
 // Page is one page of the transaction ledger.

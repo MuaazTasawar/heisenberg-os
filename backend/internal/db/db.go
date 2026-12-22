@@ -113,8 +113,12 @@ func Connect(cfg *config.Config) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw.SetMaxOpenConns(25)
-	raw.SetMaxIdleConns(5)
+	conns := max(2, cfg.DatabaseMaxConns)
+	raw.SetMaxOpenConns(conns)
+	// Keep the whole pool open between bursts: with a small idle limit the load test opened and closed
+	// connections all the time, which costs PostgreSQL far more than the queries.
+	raw.SetMaxIdleConns(conns)
+	raw.SetConnMaxIdleTime(5 * time.Minute)
 	raw.SetConnMaxLifetime(30 * time.Minute)
 
 	DB = gdb

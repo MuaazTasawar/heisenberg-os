@@ -26,9 +26,13 @@ type Config struct {
 	// DatabaseSchema optionally isolates this server's tables in their own Postgres schema
 	// (used by the automated checks so they never touch your real tables).
 	DatabaseSchema string
+	// DatabaseMaxConns limits the connection pool of this copy of the server.
+	DatabaseMaxConns int
 
-	JWTSecret    string
-	JWTTTL       time.Duration
+	JWTSecret string
+	JWTTTL    time.Duration
+	// TwoFactorKey encrypts the players' two-factor secrets. Use TwoFactorSecretKey to read it.
+	TwoFactorKey string
 	CookieSecure bool
 
 	CORSOrigins    []string
@@ -56,9 +60,23 @@ type Config struct {
 	// PublicWebURL is where players open the web client; emailed links point there.
 	PublicWebURL string
 	SMTP         SMTPConfig
+	// RequireVerifiedEmail keeps players from consulting Saul, which costs money, until they have
+	// verified their email address.
+	RequireVerifiedEmail bool
+
+	// SentryDSN is where errors are reported; empty disables it.
+	SentryDSN string
 }
 
-// SMTPConfig is the mail server for password-reset emails. Without a host, password reset is off.
+// TwoFactorSecretKey is TWO_FACTOR_KEY, or JWT_SECRET when that is not set.
+func (c *Config) TwoFactorSecretKey() string {
+	if c.TwoFactorKey != "" {
+		return c.TwoFactorKey
+	}
+	return c.JWTSecret
+}
+
+// SMTPConfig is the mail server for password-reset and verification emails. Without a host, both are off.
 type SMTPConfig struct {
 	Host     string
 	Port     int
@@ -89,6 +107,7 @@ func Defaults() *Config {
 	return &Config{
 		Env:              "development",
 		Port:             "8080",
+		DatabaseMaxConns: 25,
 		JWTTTL:           72 * time.Hour,
 		CORSOrigins:      []string{"http://localhost:3000"},
 		TrustedProxies:   []string{},
@@ -230,6 +249,14 @@ func LoadFrom(get func(string) string) (*Config, error) {
 		}
 	}
 
+	if v := val("DATABASE_MAX_CONNS"); v != "" {
+		if n, err := strconv.Atoi(v); err != nil || n < 2 || n > 1000 {
+			bad("DATABASE_MAX_CONNS must be between 2 and 1000 (got %q)", v)
+		} else {
+			cfg.DatabaseMaxConns = n
+		}
+	}
+
 	// --- ML service -------------------------------------------------------
 	if v := val("ML_SERVICE_URL"); v != "" {
 		switch strings.ToLower(v) {
@@ -345,6 +372,35 @@ func LoadFrom(get func(string) string) (*Config, error) {
 	// Reset links carry a secret, so in production they must point at an HTTPS page.
 	if cfg.IsProduction() && cfg.MailConfigured() && !strings.HasPrefix(cfg.PublicWebURL, "https://") {
 		bad("PUBLIC_WEB_URL must start with https:// when APP_ENV=production (got %q)", cfg.PublicWebURL)
+	}
+
+	if v := val("REQUIRE_VERIFIED_EMAIL"); v != "" {
+		if b, err := strconv.ParseBool(v); err != nil {
+			bad("REQUIRE_VERIFIED_EMAIL must be true or false (got %q)", v)
+		} else {
+			cfg.RequireVerifiedEmail = b
+		}
+	}
+	if cfg.RequireVerifiedEmail && !cfg.MailConfigured() {
+		bad("REQUIRE_VERIFIED_EMAIL=true needs SMTP_HOST: nobody could verify their address")
+	}
+
+	// --- two-factor sign-in ---------------------------------------------------
+	if v := val("TWO_FACTOR_KEY"); v != "" {
+		if len(v) < 32 || isWeakSecret(v) {
+			bad("TWO_FACTOR_KEY must be at least 32 random characters (openssl rand -hex 32)")
+		} else {
+			cfg.TwoFactorKey = v
+		}
+	}
+
+	// --- error tracking -------------------------------------------------------
+	if v := val("SENTRY_DSN"); v != "" {
+		if _, err := parseHTTPURL(v); err != nil {
+			bad("SENTRY_DSN must be the DSN URL of a Sentry project")
+		} else {
+			cfg.SentryDSN = v
+		}
 	}
 
 	if len(problems) > 0 {

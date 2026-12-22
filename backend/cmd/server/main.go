@@ -12,16 +12,23 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/getsentry/sentry-go"
 	"github.com/heisenberg-os/backend/internal/config"
 	"github.com/heisenberg-os/backend/internal/db"
 	"github.com/heisenberg-os/backend/internal/logging"
 	"github.com/heisenberg-os/backend/internal/metrics"
+	"github.com/heisenberg-os/backend/internal/ratelimit"
 	"github.com/heisenberg-os/backend/internal/server"
 	"github.com/joho/godotenv"
 )
 
+// flushReports waits for error reports that are still on their way. main replaces it when error
+// tracking is on.
+var flushReports = func() {}
+
 func fatal(message string, err error) {
 	slog.Error(message, "error", err)
+	flushReports()
 	os.Exit(1)
 }
 
@@ -33,6 +40,15 @@ func main() {
 		log.Fatalf("invalid configuration:\n%v", err)
 	}
 	logging.Setup(cfg, os.Stderr)
+	if cfg.SentryDSN != "" {
+		flush, err := logging.ReportErrors(sentry.ClientOptions{
+			Dsn: cfg.SentryDSN, Environment: cfg.Env, Release: "heisenberg-os@" + metrics.Version,
+		})
+		if err != nil {
+			fatal("error tracking", err)
+		}
+		flushReports = flush
+	}
 	if envErr != nil {
 		slog.Info("no .env file found - using the process environment")
 	}
@@ -62,11 +78,15 @@ func main() {
 		slog.Warn("ML service disabled: built-in rules will be used")
 	}
 	if !cfg.MailConfigured() {
-		slog.Warn("no mail server: password reset by email is off (set SMTP_HOST)")
+		slog.Warn("no mail server: password reset and email verification are off (set SMTP_HOST)")
 	}
 	if raw, err := gdb.DB(); err == nil {
 		metrics.WatchDatabase(raw)
 	}
+	background, stopBackground := context.WithCancel(context.Background())
+	defer stopBackground()
+	go ratelimit.Cleanup(background, time.Minute)
+
 	var metricsSrv *http.Server
 	if cfg.MetricsPort != "" {
 		mux := http.NewServeMux()
@@ -105,6 +125,12 @@ func main() {
 		}
 	case sig := <-stop:
 		slog.Info("shutting down", "signal", sig.String())
+		// Answers now carry "Connection: close", so a reverse proxy stops reusing its connections
+		// while this server still accepts new ones. That way no request is lost in the switch.
+		srv.SetKeepAlivesEnabled(false)
+		if cfg.IsProduction() {
+			time.Sleep(3 * time.Second)
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), cfg.AnthropicTimeout+5*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(ctx); err != nil {
@@ -115,8 +141,10 @@ func main() {
 		_ = metricsSrv.Close()
 	}
 
+	stopBackground()
 	if raw, err := gdb.DB(); err == nil {
 		_ = raw.Close()
 	}
+	flushReports()
 	slog.Info("bye")
 }

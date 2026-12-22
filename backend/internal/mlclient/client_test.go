@@ -134,31 +134,23 @@ func TestNullRevenueRatioDecodesToNil(t *testing.T) {
 
 func TestEvidence(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/ml/evidence":
-			var in EvidenceInput
-			json.NewDecoder(r.Body).Decode(&in)
-			if in.EmpireID != 9 || in.Source != "tx:5" || in.Weight != 2.5 || in.Kind != "transaction" {
-				t.Errorf("evidence input wrong: %+v", in)
-			}
-			w.WriteHeader(http.StatusCreated)
-			w.Write([]byte(`{"empire_id":9,"node_count":1,"total_weight":2.5,"top_sources":[{"source":"tx:5","kind":"transaction","weight":2.5}]}`))
-		case r.Method == http.MethodGet && r.URL.Path == "/ml/evidence/9":
-			w.Write([]byte(`{"empire_id":9,"node_count":1,"total_weight":2.5,"top_sources":[{"source":"tx:5","kind":"transaction","weight":2.5}]}`))
-		default:
+		if r.Method != http.MethodPost || r.URL.Path != "/ml/evidence" {
 			http.NotFound(w, r)
+			return
 		}
+		var in EvidenceInput
+		json.NewDecoder(r.Body).Decode(&in)
+		if in.EmpireID != 9 || len(in.Items) != 1 || in.Items[0] != (EvidenceSource{Source: "tx:5", Kind: "transaction", Weight: 2.5}) {
+			t.Errorf("evidence input wrong: %+v", in)
+		}
+		w.Write([]byte(`{"empire_id":9,"node_count":1,"total_weight":2.5,"top_sources":[{"source":"tx:5","kind":"transaction","weight":2.5}]}`))
 	}))
 	defer srv.Close()
-	c := clientFor(srv.URL, "", time.Second)
 
-	added, err := c.AddEvidence(context.Background(), EvidenceInput{EmpireID: 9, Source: "tx:5", Weight: 2.5, Kind: "transaction"})
-	if err != nil || added.NodeCount != 1 || added.TotalWeight != 2.5 || added.TopSources[0].Source != "tx:5" {
-		t.Errorf("add: %+v %v", added, err)
-	}
-	got, err := c.GetEvidence(context.Background(), 9)
-	if err != nil || got.EmpireID != 9 || len(got.TopSources) != 1 {
-		t.Errorf("get: %+v %v", got, err)
+	got, err := clientFor(srv.URL, "", time.Second).AnalyzeEvidence(context.Background(),
+		EvidenceInput{EmpireID: 9, Items: []EvidenceSource{{Source: "tx:5", Kind: "transaction", Weight: 2.5}}})
+	if err != nil || got.EmpireID != 9 || got.NodeCount != 1 || got.TotalWeight != 2.5 || got.TopSources[0].Source != "tx:5" {
+		t.Errorf("got %+v %v", got, err)
 	}
 }
 
@@ -286,7 +278,7 @@ func TestUnreachableServiceAndGarbageResponses(t *testing.T) {
 
 func TestHealthChecksTheProtectedEndpointSoAWrongKeyIsNoticed(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ml/evidence/0" {
+		if r.URL.Path != "/ml/ping" {
 			http.NotFound(w, r)
 			return
 		}

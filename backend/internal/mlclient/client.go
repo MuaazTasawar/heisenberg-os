@@ -10,16 +10,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/heisenberg-os/backend/internal/metrics"
 	"io"
 	"net/http"
-	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/heisenberg-os/backend/internal/config"
+	"github.com/heisenberg-os/backend/internal/metrics"
 )
 
 var (
@@ -108,11 +106,13 @@ type LaunderingResult struct {
 	RevenueRatio       *float64 `json:"revenue_ratio"`
 }
 
+// MaxEvidenceItems is the most evidence the service accepts in one request.
+const MaxEvidenceItems = 500
+
+// EvidenceInput is all the evidence against one empire: the service keeps none of it.
 type EvidenceInput struct {
-	EmpireID uint    `json:"empire_id"`
-	Source   string  `json:"source"`
-	Weight   float64 `json:"weight"`
-	Kind     string  `json:"kind,omitempty"`
+	EmpireID uint             `json:"empire_id"`
+	Items    []EvidenceSource `json:"items"`
 }
 
 type EvidenceSource struct {
@@ -154,18 +154,9 @@ func (c *Client) AnalyzeLaundering(ctx context.Context, in LaunderingInput) (*La
 	return &out, nil
 }
 
-func (c *Client) AddEvidence(ctx context.Context, in EvidenceInput) (*EvidenceSummary, error) {
+func (c *Client) AnalyzeEvidence(ctx context.Context, in EvidenceInput) (*EvidenceSummary, error) {
 	var out EvidenceSummary
 	if err := c.do(ctx, http.MethodPost, "/ml/evidence", in, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-func (c *Client) GetEvidence(ctx context.Context, empireID uint) (*EvidenceSummary, error) {
-	var out EvidenceSummary
-	path := "/ml/evidence/" + url.PathEscape(strconv.FormatUint(uint64(empireID), 10))
-	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -174,7 +165,7 @@ func (c *Client) GetEvidence(ctx context.Context, empireID uint) (*EvidenceSumma
 // Health checks that the service answers AND accepts our API key. It uses a cheap protected
 // endpoint on purpose: the public /health page would still answer with a wrong key.
 func (c *Client) Health(ctx context.Context) error {
-	return c.do(ctx, http.MethodGet, "/ml/evidence/0", nil, nil)
+	return c.do(ctx, http.MethodGet, "/ml/ping", nil, nil)
 }
 
 // ---------------------------------------------------------------- plumbing

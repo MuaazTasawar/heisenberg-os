@@ -79,7 +79,8 @@ func freshSchema(t *testing.T, schema string) *gorm.DB {
 }
 
 var allModels = []any{&models.User{}, &models.Empire{}, &models.FrontBusiness{}, &models.Transaction{},
-	&models.LegalCase{}, &models.DEAThreat{}, &models.PasswordReset{}}
+	&models.LegalCase{}, &models.DEAThreat{}, &models.PasswordReset{},
+	&models.RecoveryCode{}, &models.RateLimit{}}
 
 type column struct{ Table, Name, Type, Nullable, Default string }
 
@@ -165,6 +166,7 @@ func TestADatabaseFromBeforeVersionedMigrationsIsUpgradedInPlace(t *testing.T) {
 	for _, statement := range []string{
 		`ALTER TABLE users DROP COLUMN token_version`,
 		`ALTER TABLE users DROP COLUMN leaderboard_hidden`,
+		`ALTER TABLE users DROP COLUMN email_verified_at, DROP COLUMN totp_secret, DROP COLUMN two_factor_enabled_at, DROP COLUMN totp_last_step`,
 		`INSERT INTO users (username, email, password_hash, alias) VALUES ('walter', 'walter@example.com', 'x', 'Heisenberg')`,
 	} {
 		if err := g.Exec(statement).Error; err != nil {
@@ -176,10 +178,11 @@ func TestADatabaseFromBeforeVersionedMigrationsIsUpgradedInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	var user models.User
-	if err := g.Where("username = ?", "walter").Take(&user).Error; err != nil || user.Alias != "Heisenberg" || user.TokenVersion != 0 || user.LeaderboardHidden {
+	if err := g.Where("username = ?", "walter").Take(&user).Error; err != nil || user.Alias != "Heisenberg" || user.TokenVersion != 0 || user.LeaderboardHidden ||
+		user.EmailVerifiedAt != nil || user.TwoFactorEnabledAt != nil {
 		t.Errorf("the existing player must survive with defaults for the new columns: %+v %v", user, err)
 	}
-	if v, err := SchemaVersion(g); err != nil || v < 2 {
+	if v, err := SchemaVersion(g); err != nil || v < 3 {
 		t.Errorf("schema version %d %v", v, err)
 	}
 }

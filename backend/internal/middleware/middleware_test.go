@@ -162,67 +162,8 @@ func TestJWTErrorsUseTheStandardEnvelope(t *testing.T) {
 
 // ------------------------------------------------------------ rate limit
 
-type fakeClock struct{ t time.Time }
-
-func (f *fakeClock) now() time.Time          { return f.t }
-func (f *fakeClock) advance(d time.Duration) { f.t = f.t.Add(d) }
-
-func TestRateLimiterAllowsThenBlocksThenResets(t *testing.T) {
-	clock := &fakeClock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
-	rl := NewRateLimiter(3, time.Minute)
-	rl.now = clock.now
-
-	for i, wantLeft := range []int{2, 1, 0} {
-		ok, left, _ := rl.Allow("a")
-		if !ok || left != wantLeft {
-			t.Fatalf("request %d: allowed=%v left=%d", i+1, ok, left)
-		}
-	}
-	ok, left, retry := rl.Allow("a")
-	if ok || left != 0 || retry != time.Minute {
-		t.Fatalf("4th request: allowed=%v left=%d retry=%v", ok, left, retry)
-	}
-
-	clock.advance(20 * time.Second)
-	if _, _, retry := rl.Allow("a"); retry != 40*time.Second {
-		t.Errorf("retry-after should shrink to 40s, got %v", retry)
-	}
-
-	clock.advance(41 * time.Second)
-	if ok, _, _ := rl.Allow("a"); !ok {
-		t.Error("the window should have reset")
-	}
-}
-
-func TestRateLimiterKeysAreIndependent(t *testing.T) {
-	rl := NewRateLimiter(1, time.Minute)
-	if ok, _, _ := rl.Allow("a"); !ok {
-		t.Fatal("a should pass")
-	}
-	if ok, _, _ := rl.Allow("b"); !ok {
-		t.Error("b must not be affected by a")
-	}
-	if ok, _, _ := rl.Allow("a"); ok {
-		t.Error("a should be blocked")
-	}
-}
-
-func TestRateLimiterForgetsExpiredClients(t *testing.T) {
-	clock := &fakeClock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
-	rl := NewRateLimiter(5, time.Minute)
-	rl.now = clock.now
-	for _, k := range []string{"a", "b", "c"} {
-		rl.Allow(k)
-	}
-	clock.advance(2 * time.Minute)
-	rl.Allow("d")
-	if len(rl.hits) != 1 {
-		t.Errorf("expired entries should be swept, %d remain", len(rl.hits))
-	}
-}
-
 func TestRateLimitMiddlewareResponses(t *testing.T) {
-	r := newRouter(RateLimit(2, time.Minute))
+	r := newRouter(RateLimit("test", 2, time.Minute))
 	from := func(addr string) func(*http.Request) {
 		return func(req *http.Request) { req.RemoteAddr = addr }
 	}
@@ -253,7 +194,7 @@ func TestRateLimitMiddlewareResponses(t *testing.T) {
 }
 
 func TestRateLimitOfZeroDisablesTheLimiter(t *testing.T) {
-	r := newRouter(RateLimit(0, time.Minute))
+	r := newRouter(RateLimit("test", 0, time.Minute))
 	for i := 0; i < 50; i++ {
 		if w := send(r, http.MethodGet, "", nil); w.Code != http.StatusOK {
 			t.Fatalf("request %d blocked: %d", i, w.Code)

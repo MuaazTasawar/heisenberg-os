@@ -159,6 +159,8 @@ type mlRecorder struct {
 	mu          sync.Mutex
 	threatCalls int
 	lastThreat  mlclient.ThreatInput
+	// lastEvidence is what the API sent for the evidence graph.
+	lastEvidence mlclient.EvidenceInput
 }
 
 func (r *mlRecorder) snapshot() (int, mlclient.ThreatInput) {
@@ -187,7 +189,12 @@ func fakeML(t *testing.T, cfg fakeMLConfig) *mlRecorder {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(status)
 			_, _ = w.Write([]byte(cfg.threatBody))
-		case strings.HasPrefix(r.URL.Path, "/ml/evidence/") && r.Method == http.MethodGet:
+		case r.URL.Path == "/ml/evidence" && r.Method == http.MethodPost:
+			var in mlclient.EvidenceInput
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			rec.mu.Lock()
+			rec.lastEvidence = in
+			rec.mu.Unlock()
 			status := cfg.evidenceStatus
 			if status == 0 {
 				status = http.StatusOK
@@ -645,7 +652,7 @@ func TestEvidenceShowsOnlyTheFiveHeaviestSources(t *testing.T) {
 	}
 }
 
-func TestEvidenceUsesTheMLGraphOnlyWhenItKnowsAtLeastAsMuch(t *testing.T) {
+func TestEvidenceGoesToTheMLGraph(t *testing.T) {
 	openTestDB(t)
 	mlFile := `{"empire_id":1,"node_count":%d,"total_weight":%v,"top_sources":[{"source":"tx:9","kind":"transaction","weight":4.5}]}`
 	for _, tc := range []struct {
@@ -653,29 +660,34 @@ func TestEvidenceUsesTheMLGraphOnlyWhenItKnowsAtLeastAsMuch(t *testing.T) {
 		status     int
 		body       string
 		wantSource string
-		wantCount  int
 	}{
-		{"graph knows more", 200, fmt.Sprintf(mlFile, 5, 7.5), "ml", 5},
-		{"graph knows the same", 200, fmt.Sprintf(mlFile, 3, 6.5), "ml", 3},
-		{"graph restarted and knows less", 200, fmt.Sprintf(mlFile, 2, 1.5), "local", 3},
-		{"graph is empty", 200, fmt.Sprintf(mlFile, 0, 0), "local", 3},
-		{"graph is down", 500, `{"detail":"boom"}`, "local", 3},
-		{"graph sends garbage", 200, `nope`, "local", 3},
+		{"the graph covers everything", 200, fmt.Sprintf(mlFile, 3, 6.5), "ml"},
+		{"the graph missed something", 200, fmt.Sprintf(mlFile, 2, 1.5), "local"},
+		{"an old ML service without this endpoint", 422, `{"detail":[]}`, "local"},
+		{"the ML service is down", 500, `{"detail":"boom"}`, "local"},
+		{"the ML service sends garbage", 200, `nope`, "local"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			userID := newUser(t)
-			addTransfers(t, userID, true, 20000, 60000, 500000)
-			fakeML(t, fakeMLConfig{evidenceStatus: tc.status, evidenceBody: tc.body})
+			ids := addTransfers(t, userID, true, 20000, 60000, 500000)
+			addTransfers(t, userID, false, 900000) // not flagged: never sent
+			rec := fakeML(t, fakeMLConfig{evidenceStatus: tc.status, evidenceBody: tc.body})
 
 			file, err := Evidence(context.Background(), userID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if file.Source != tc.wantSource || file.Count != tc.wantCount || file.TopSources == nil {
-				t.Errorf("got %+v, want source %s count %d", file, tc.wantSource, tc.wantCount)
+			if file.Source != tc.wantSource || file.Count != 3 || file.TopSources == nil {
+				t.Errorf("got %+v, want source %s", file, tc.wantSource)
 			}
 			if tc.wantSource == "ml" && (len(file.TopSources) != 1 || file.TopSources[0].Source != "tx:9") {
 				t.Errorf("the graph's own sources are returned: %+v", file.TopSources)
+			}
+			rec.mu.Lock()
+			sent := rec.lastEvidence
+			rec.mu.Unlock()
+			if len(sent.Items) != 3 || sent.Items[0] != (mlclient.EvidenceSource{Source: fmt.Sprintf("tx:%d", ids[2]), Kind: "transaction", Weight: 10}) {
+				t.Errorf("all flagged transfers are sent, heaviest first: %+v", sent)
 			}
 		})
 	}

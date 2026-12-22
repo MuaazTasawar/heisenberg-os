@@ -103,7 +103,12 @@ func ResetPassword(ctx context.Context, token, password string, now time.Time) e
 			return err
 		}
 		res := tx.Model(&models.User{}).Where("id = ?", reset.UserID).
-			Updates(map[string]any{"password_hash": string(hash), "token_version": gorm.Expr("token_version + 1")})
+			Updates(map[string]any{
+				"password_hash": string(hash),
+				"token_version": gorm.Expr("token_version + 1"),
+				// Only someone who reads this mailbox has the link.
+				"email_verified_at": gorm.Expr("COALESCE(email_verified_at, ?)", now),
+			})
 		if res.Error != nil {
 			return res.Error
 		}
@@ -146,8 +151,10 @@ func DeleteAccount(ctx context.Context, userID uint, password string) error {
 				return err
 			}
 		}
-		if err := tx.Where("user_id = ?", userID).Delete(&models.PasswordReset{}).Error; err != nil {
-			return err
+		for _, model := range []any{&models.PasswordReset{}, &models.RecoveryCode{}} {
+			if err := tx.Where("user_id = ?", userID).Delete(model).Error; err != nil {
+				return err
+			}
 		}
 		res := tx.Unscoped().Delete(&models.User{}, userID)
 		if res.Error != nil {
@@ -172,15 +179,18 @@ type Export struct {
 }
 
 type ExportAccount struct {
-	ID                uint      `json:"id"`
-	Username          string    `json:"username"`
-	Email             string    `json:"email"`
-	Alias             string    `json:"alias"`
-	LeaderboardHidden bool      `json:"leaderboard_hidden"`
-	CreatedAt         time.Time `json:"created_at"`
+	ID                 uint       `json:"id"`
+	Username           string     `json:"username"`
+	Email              string     `json:"email"`
+	EmailVerifiedAt    *time.Time `json:"email_verified_at"`
+	Alias              string     `json:"alias"`
+	LeaderboardHidden  bool       `json:"leaderboard_hidden"`
+	TwoFactorEnabledAt *time.Time `json:"two_factor_enabled_at"`
+	CreatedAt          time.Time  `json:"created_at"`
 }
 
-// ExportAccountData collects the player's data. The password hash is left out.
+// ExportAccountData collects the player's data. Secrets (the password hash, the two-factor
+// secret and the recovery codes) are left out.
 func ExportAccountData(ctx context.Context, userID uint, now time.Time) (*Export, error) {
 	user, err := GetUser(userID)
 	if err != nil {
@@ -189,7 +199,8 @@ func ExportAccountData(ctx context.Context, userID uint, now time.Time) (*Export
 	out := &Export{
 		ExportedAt: now.UTC(),
 		Account: ExportAccount{ID: user.ID, Username: user.Username, Email: user.Email, Alias: user.Alias,
-			LeaderboardHidden: user.LeaderboardHidden, CreatedAt: user.CreatedAt},
+			LeaderboardHidden: user.LeaderboardHidden, CreatedAt: user.CreatedAt,
+			EmailVerifiedAt: user.EmailVerifiedAt, TwoFactorEnabledAt: user.TwoFactorEnabledAt},
 		Transactions: []models.Transaction{}, LegalCases: []models.LegalCase{}, DEAThreats: []models.DEAThreat{},
 		Fronts: []models.FrontBusiness{},
 	}

@@ -7,7 +7,9 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"time"
 
+	"github.com/getsentry/sentry-go"
 	"github.com/heisenberg-os/backend/internal/config"
 )
 
@@ -39,6 +41,59 @@ func New(cfg *config.Config, w io.Writer) *slog.Logger {
 // Setup makes New's logger the process-wide default. The standard log package is routed
 // through it as well.
 func Setup(cfg *config.Config, w io.Writer) { slog.SetDefault(New(cfg, w)) }
+
+// ReportErrors sends every error the default logger writes, panics included, to Sentry as well. Call
+// it after Setup. The returned function waits for reports that are still on their way.
+func ReportErrors(options sentry.ClientOptions) (flush func(), err error) {
+	client, err := sentry.NewClient(options)
+	if err != nil {
+		return nil, err
+	}
+	slog.SetDefault(slog.New(sentryHandler{Handler: slog.Default().Handler(), client: client}))
+	return func() { client.Flush(3 * time.Second) }, nil
+}
+
+// sentryHandler passes every record on and reports the errors among them.
+type sentryHandler struct {
+	slog.Handler
+	client *sentry.Client
+	attrs  []slog.Attr
+}
+
+func (h sentryHandler) Handle(ctx context.Context, r slog.Record) error {
+	if r.Level >= slog.LevelError {
+		event := sentry.NewEvent()
+		event.Level = sentry.LevelError
+		event.Message = r.Message
+		event.Timestamp = r.Time
+		details := sentry.Context{}
+		add := func(a slog.Attr) bool {
+			details[a.Key] = a.Value.Resolve().String()
+			return true
+		}
+		for _, a := range h.attrs {
+			add(a)
+		}
+		r.Attrs(add)
+		event.Contexts["details"] = details
+		if id := RequestID(ctx); id != "" {
+			event.Tags["request_id"] = id
+		}
+		h.client.CaptureEvent(event, nil, sentry.NewScope())
+	}
+	return h.Handler.Handle(ctx, r)
+}
+
+func (h sentryHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	h.Handler = h.Handler.WithAttrs(attrs)
+	h.attrs = append(append([]slog.Attr{}, h.attrs...), attrs...)
+	return h
+}
+
+func (h sentryHandler) WithGroup(name string) slog.Handler {
+	h.Handler = h.Handler.WithGroup(name)
+	return h
+}
 
 // requestHandler adds request_id from the context to every record.
 type requestHandler struct{ slog.Handler }

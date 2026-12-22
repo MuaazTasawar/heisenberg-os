@@ -312,3 +312,28 @@ func TestEmailSettings(t *testing.T) {
 	mustFail(t, valid(append(prod, "PUBLIC_WEB_URL", "https://game.example.com", "SMTP_TLS", "none", "SMTP_USERNAME", "walt")...), "unencrypted")
 	mustLoad(t, valid(append(prod, "PUBLIC_WEB_URL", "https://game.example.com")...))
 }
+
+func TestDatabasePoolSize(t *testing.T) {
+	cfg, err := LoadFrom(valid("DATABASE_MAX_CONNS", "12"))
+	if err != nil || cfg.DatabaseMaxConns != 12 || Defaults().DatabaseMaxConns != 25 {
+		t.Fatalf("%v", err)
+	}
+	mustFail(t, valid("DATABASE_MAX_CONNS", "1"), "DATABASE_MAX_CONNS")
+}
+
+func TestAccountSecuritySettings(t *testing.T) {
+	cfg, err := LoadFrom(valid())
+	if err != nil || cfg.TwoFactorSecretKey() != goodSecret || cfg.RequireVerifiedEmail || cfg.SentryDSN != "" {
+		t.Fatalf("defaults: %v", err)
+	}
+	other := strings.Repeat("0f1e2d3c", 8)
+	cfg, err = LoadFrom(valid("TWO_FACTOR_KEY", other, "REQUIRE_VERIFIED_EMAIL", "true", "SMTP_HOST", "smtp.example.com",
+		"MAIL_FROM", "no-reply@example.com", "SENTRY_DSN", "https://key@errors.example.com/1"))
+	if err != nil || cfg.TwoFactorSecretKey() != other || !cfg.RequireVerifiedEmail || cfg.SentryDSN == "" {
+		t.Fatalf("all set: %v", err)
+	}
+	mustFail(t, valid("TWO_FACTOR_KEY", "short"), "TWO_FACTOR_KEY")
+	mustFail(t, valid("REQUIRE_VERIFIED_EMAIL", "maybe"), "REQUIRE_VERIFIED_EMAIL")
+	mustFail(t, valid("REQUIRE_VERIFIED_EMAIL", "true"), "SMTP_HOST")
+	mustFail(t, valid("SENTRY_DSN", "not a url"), "SENTRY_DSN")
+}

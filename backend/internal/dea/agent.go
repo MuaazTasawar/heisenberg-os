@@ -250,9 +250,15 @@ type EvidenceFile struct {
 	TopSources  []mlclient.EvidenceSource `json:"top_sources"`
 }
 
-// evidenceWeight is how heavy one flagged transfer weighs in the file (same rule as laundering).
+// evidenceWeight is how heavy one flagged transfer weighs in the file (localEvidence uses the same rule in SQL).
 func evidenceWeight(amount float64) float64 {
 	return round2(math.Min(10, math.Max(0.1, amount/50_000)))
+}
+
+func evidenceSource(tx models.Transaction) mlclient.EvidenceSource {
+	return mlclient.EvidenceSource{
+		Source: "tx:" + strconv.FormatUint(uint64(tx.ID), 10), Kind: "transaction", Weight: evidenceWeight(tx.Amount),
+	}
 }
 
 func localEvidence(empireID uint) (*EvidenceFile, error) {
@@ -278,16 +284,28 @@ func localEvidence(empireID uint) (*EvidenceFile, error) {
 		return nil, err
 	}
 	for _, tx := range top {
-		file.TopSources = append(file.TopSources, mlclient.EvidenceSource{
-			Source: "tx:" + strconv.FormatUint(uint64(tx.ID), 10), Kind: "transaction", Weight: evidenceWeight(tx.Amount),
-		})
+		file.TopSources = append(file.TopSources, evidenceSource(tx))
 	}
 	return file, nil
 }
 
-// Evidence returns the DEA's file on the player. The ML service's evidence graph is used when
-// it knows at least as much as the ledger does (the graph lives in memory and is empty after
-// a restart); otherwise the ledger is the source of truth.
+// evidenceItems is the heaviest evidence in the ledger, at most what the ML service accepts.
+func evidenceItems(empireID uint) ([]mlclient.EvidenceSource, error) {
+	var flagged []models.Transaction
+	if err := db.DB.Select("id", "amount").Where("empire_id = ? AND flagged = ?", empireID, true).
+		Order("amount DESC, id DESC").Limit(mlclient.MaxEvidenceItems).Find(&flagged).Error; err != nil {
+		return nil, err
+	}
+	items := make([]mlclient.EvidenceSource, 0, len(flagged))
+	for _, tx := range flagged {
+		items = append(items, evidenceSource(tx))
+	}
+	return items, nil
+}
+
+// Evidence returns the DEA's file on the player. The ledger holds all the evidence; the ML
+// service turns it into an evidence graph. When it cannot, or the file is larger than it
+// accepts, the ledger is summed up here.
 func Evidence(ctx context.Context, userID uint) (*EvidenceFile, error) {
 	emp, err := empire.Get(userID)
 	if err != nil {
@@ -297,12 +315,16 @@ func Evidence(ctx context.Context, userID uint) (*EvidenceFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	if res, mlErr := mlclient.Default().GetEvidence(ctx, emp.ID); mlErr == nil && res.NodeCount >= local.Count && res.NodeCount > 0 {
-		top := res.TopSources
-		if top == nil {
-			top = []mlclient.EvidenceSource{}
-		}
-		return &EvidenceFile{Source: "ml", Count: res.NodeCount, TotalWeight: res.TotalWeight, TopSources: top}, nil
+	if local.Count == 0 || local.Count > mlclient.MaxEvidenceItems || !mlclient.Default().Enabled() {
+		return local, nil
 	}
-	return local, nil
+	items, err := evidenceItems(emp.ID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := mlclient.Default().AnalyzeEvidence(ctx, mlclient.EvidenceInput{EmpireID: emp.ID, Items: items})
+	if err != nil || res.NodeCount != len(items) || len(res.TopSources) == 0 {
+		return local, nil
+	}
+	return &EvidenceFile{Source: "ml", Count: res.NodeCount, TotalWeight: res.TotalWeight, TopSources: res.TopSources}, nil
 }

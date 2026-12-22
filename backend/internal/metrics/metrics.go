@@ -75,6 +75,10 @@ const (
 	EventConsult        = "saul_consult"
 	EventAccountDeleted = "account_deleted"
 	EventPasswordReset  = "password_reset"
+	EventEmailVerified  = "email_verified"
+	EventTwoFactorOn    = "two_factor_enabled"
+	EventTwoFactorOff   = "two_factor_disabled"
+	EventWrongCode      = "two_factor_wrong_code"
 )
 
 func init() {
@@ -83,7 +87,8 @@ func init() {
 	buildInfo.WithLabelValues(Version, runtime.Version()).Set(1)
 	// Start every series at zero, so rates and alerts work before the first event.
 	for _, e := range []string{EventRegistered, EventCook, EventFrontOpened, EventLaunder, EventFlagged, EventRaid,
-		EventTerritory, EventConsult, EventAccountDeleted, EventPasswordReset} {
+		EventTerritory, EventConsult, EventAccountDeleted, EventPasswordReset,
+		EventEmailVerified, EventTwoFactorOn, EventTwoFactorOff, EventWrongCode} {
 		gameEvents.WithLabelValues(e)
 	}
 	for _, u := range []string{"ml", "claude"} {

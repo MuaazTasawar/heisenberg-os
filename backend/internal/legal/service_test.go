@@ -741,7 +741,7 @@ func TestCaseEndpoints(t *testing.T) {
 func TestOnlyTheConsultationIsRateLimited(t *testing.T) {
 	openTestDB(t)
 	fake(t, 200, claudeReply(goodAnswer))
-	r := router(newUser(t), middleware.NewRateLimiter(2, time.Minute).Middleware())
+	r := router(newUser(t), middleware.RateLimit(fmt.Sprintf("test-%d", time.Now().UnixNano()), 2, time.Minute))
 
 	for i := 1; i <= 2; i++ {
 		if status, _, _ := call(t, r, "POST", "/api/v1/legal/consult", `{"charge":"Fraud"}`); status != 200 {

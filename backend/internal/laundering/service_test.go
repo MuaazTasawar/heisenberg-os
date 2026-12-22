@@ -137,15 +137,14 @@ func setup(t *testing.T, dirty float64) (userID, frontID uint) {
 // ------------------------------------------------------------------ a fake ML service
 
 type recorder struct {
-	mu       sync.Mutex
-	analyze  []byte
-	evidence []byte
+	mu      sync.Mutex
+	analyze []byte
 }
 
-func (r *recorder) get() (analyze, evidence []byte) {
+func (r *recorder) get() []byte {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.analyze, r.evidence
+	return r.analyze
 }
 
 func fakeML(t *testing.T, status int, analyzeBody string) (*httptest.Server, *recorder) {
@@ -168,12 +167,6 @@ func fakeML(t *testing.T, status int, analyzeBody string) (*httptest.Server, *re
 			rec.mu.Unlock()
 			w.WriteHeader(status)
 			_, _ = w.Write([]byte(analyzeBody))
-		case "/ml/evidence":
-			rec.mu.Lock()
-			rec.evidence = body
-			rec.mu.Unlock()
-			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(`{"empire_id":1,"node_count":1,"total_weight":1,"top_sources":[]}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -431,9 +424,9 @@ func TestConcurrentTransfersCannotOverdraw(t *testing.T) {
 
 // ------------------------------------------------------------------- the ML service
 
-func TestLargeTransfersAreFlaggedAndReportedToTheDEA(t *testing.T) {
+func TestLargeTransfersAreFlagged(t *testing.T) {
 	openTestDB(t)
-	srv, rec := fakeML(t, 200, `{"risk_score":10,"anomaly_detected":false,"suspicious_patterns":[],"recommendation":"Patterns look normal","revenue_ratio":3.0}`)
+	srv, _ := fakeML(t, 200, `{"risk_score":10,"anomaly_detected":false,"suspicious_patterns":[],"recommendation":"Patterns look normal","revenue_ratio":3.0}`)
 	useML(t, srv.URL)
 	userID, frontID := setup(t, 100000)
 
@@ -446,31 +439,6 @@ func TestLargeTransfersAreFlaggedAndReportedToTheDEA(t *testing.T) {
 	}
 	if !res.Transaction.Flagged || !strings.Contains(res.Transaction.FlagReason, "large transfer") {
 		t.Errorf("a $60,000 transfer must be flagged: %+v", res.Transaction)
-	}
-
-	_, evidence := rec.get()
-	var sent mlclient.EvidenceInput
-	if err := json.Unmarshal(evidence, &sent); err != nil {
-		t.Fatalf("no evidence was sent to the ML service: %v (%q)", err, evidence)
-	}
-	if sent.Source != fmt.Sprintf("tx:%d", res.Transaction.ID) || sent.EmpireID != res.Empire.ID ||
-		sent.Weight != 1.2 || sent.Kind != "transaction" {
-		t.Errorf("wrong evidence: %+v", sent)
-	}
-}
-
-func TestUnflaggedTransfersSendNoEvidence(t *testing.T) {
-	openTestDB(t)
-	srv, rec := fakeML(t, 200, `{"risk_score":0,"anomaly_detected":false,"suspicious_patterns":[],"recommendation":"Patterns look normal","revenue_ratio":0.5}`)
-	useML(t, srv.URL)
-	userID, frontID := setup(t, 100000)
-
-	res, err := Launder(context.Background(), userID, frontID, 10000)
-	if err != nil || res.Transaction.Flagged {
-		t.Fatalf("%+v %v", res, err)
-	}
-	if _, evidence := rec.get(); evidence != nil {
-		t.Errorf("a clean transfer must not create evidence: %s", evidence)
 	}
 }
 
@@ -494,7 +462,7 @@ func TestTheMLVerdictAndRequest(t *testing.T) {
 	}
 	near(t, "ML risk raises suspicion", res.SuspicionGain, 5+8, 1e-9) // 10000/20000*10 + 80*0.1
 
-	raw, _ := rec.get()
+	raw := rec.get()
 	var sent mlclient.LaunderingInput
 	if err := json.Unmarshal(raw, &sent); err != nil {
 		t.Fatal(err)
@@ -519,7 +487,7 @@ func TestTheMLRequestIncludesRecentHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	raw, _ := rec.get()
+	raw := rec.get()
 	var sent mlclient.LaunderingInput
 	_ = json.Unmarshal(raw, &sent)
 	if len(sent.Amounts) != 2 || sent.Amounts[0] != 3000 || sent.Amounts[1] != 4000 || len(sent.TimeGaps) != 1 {

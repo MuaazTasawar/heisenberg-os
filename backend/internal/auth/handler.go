@@ -14,18 +14,28 @@ import (
 	"github.com/heisenberg-os/backend/internal/mail"
 	"github.com/heisenberg-os/backend/internal/metrics"
 	"github.com/heisenberg-os/backend/internal/models"
+	"github.com/heisenberg-os/backend/internal/ratelimit"
 	"github.com/heisenberg-os/backend/pkg/response"
 )
 
 type Handler struct {
 	cfg    *config.Config
 	mailer mail.Sender // nil when no mail server is configured
+	// codes stops guessing of two-factor codes, resends stops flooding a mailbox. Both count per
+	// player, so changing IP addresses does not help.
+	codes   *ratelimit.Limiter
+	resends *ratelimit.Limiter
 }
 
-// NewHandler builds the account routes. mailer sends password-reset links; without one, password
-// reset answers 503.
+// NewHandler builds the account routes. mailer sends password-reset and verification links; without
+// one, the routes that need it answer 503.
 func NewHandler(cfg *config.Config, mailer mail.Sender) *Handler {
-	return &Handler{cfg: cfg, mailer: mailer}
+	return &Handler{
+		cfg:     cfg,
+		mailer:  mailer,
+		codes:   ratelimit.New("two-factor", 5, 15*time.Minute),
+		resends: ratelimit.New("verify-email", 3, time.Hour),
+	}
 }
 
 // Public registers the routes that need no login. limiter throttles register and login;
@@ -34,6 +44,8 @@ func (h *Handler) Public(rg *gin.RouterGroup, limiter gin.HandlerFunc) {
 	g := rg.Group("/auth", limiter)
 	g.POST("/register", h.register)
 	g.POST("/login", h.login)
+	g.POST("/login/2fa", h.finishLogin)
+	g.POST("/verify-email", h.verifyEmail)
 	g.POST("/password-reset", h.requestReset)
 	g.POST("/password-reset/confirm", h.confirmReset)
 	rg.POST("/auth/logout", h.logout)
@@ -46,6 +58,10 @@ func (h *Handler) Protected(rg *gin.RouterGroup, limiter gin.HandlerFunc) {
 	rg.PATCH("/auth/me", h.updatePreferences)
 	rg.POST("/auth/logout-all", h.logoutAll)
 	rg.POST("/auth/password", limiter, h.changePassword)
+	rg.POST("/auth/verify-email/resend", limiter, h.resendVerification)
+	rg.POST("/auth/2fa/setup", limiter, h.startTwoFactor)
+	rg.POST("/auth/2fa/enable", limiter, h.enableTwoFactor)
+	rg.POST("/auth/2fa/disable", limiter, h.disableTwoFactor)
 	rg.GET("/auth/account/export", h.exportAccount)
 	rg.DELETE("/auth/account", limiter, h.deleteAccount)
 }
@@ -75,7 +91,8 @@ func (h *Handler) register(c *gin.Context) {
 		response.Fail(c, http.StatusInternalServerError, "could not create the account")
 	default:
 		metrics.Event(metrics.EventRegistered)
-		response.OK(c, http.StatusCreated, "Say my name", user)
+		h.sendVerification(c, user)
+		response.OK(c, http.StatusCreated, "Say my name", h.present(c, user))
 	}
 }
 
@@ -98,7 +115,10 @@ func (h *Handler) login(c *gin.Context) {
 		response.Fail(c, http.StatusInternalServerError, "login failed")
 		return
 	}
-
+	if user.TwoFactorEnabledAt != nil {
+		h.challenge(c, user)
+		return
+	}
 	h.startSession(c, user, "I am the one who knocks")
 }
 
@@ -126,7 +146,7 @@ func (h *Handler) startSession(c *gin.Context, user *models.User, message string
 	response.OK(c, http.StatusOK, message, gin.H{
 		"token":      token,
 		"expires_at": now.Add(h.cfg.JWTTTL).UTC(),
-		"user":       user,
+		"user":       h.present(c, user),
 	})
 }
 
@@ -201,7 +221,7 @@ func (h *Handler) me(c *gin.Context) {
 		response.Fail(c, http.StatusInternalServerError, "could not load the account")
 		return
 	}
-	response.OK(c, http.StatusOK, "Who are you?", user)
+	response.OK(c, http.StatusOK, "Who are you?", h.present(c, user))
 }
 
 // requestReset emails a reset link. The answer is the same whether or not the email belongs to an
@@ -296,7 +316,7 @@ func (h *Handler) updatePreferences(c *gin.Context) {
 		response.Fail(c, http.StatusInternalServerError, "could not save the preferences")
 		return
 	}
-	response.OK(c, http.StatusOK, "Preferences saved", user)
+	response.OK(c, http.StatusOK, "Preferences saved", h.present(c, user))
 }
 
 func (h *Handler) exportAccount(c *gin.Context) {

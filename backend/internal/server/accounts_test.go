@@ -19,20 +19,26 @@ type outbox struct {
 	mu   sync.Mutex
 	sent []mail.Message
 	got  chan mail.Message
+	// verify gets the verification emails, which every registration sends.
+	verify chan mail.Message
 }
 
 func (o *outbox) Send(_ context.Context, m mail.Message) error {
 	o.mu.Lock()
 	o.sent = append(o.sent, m)
 	o.mu.Unlock()
-	o.got <- m
+	if strings.HasPrefix(m.Subject, "Verify") {
+		o.verify <- m
+	} else {
+		o.got <- m
+	}
 	return nil
 }
 
 // withOutbox makes the API under test send its emails to a fake mail server.
 func withOutbox(t *testing.T) *outbox {
 	t.Helper()
-	box := &outbox{got: make(chan mail.Message, 10)}
+	box := &outbox{got: make(chan mail.Message, 10), verify: make(chan mail.Message, 10)}
 	old := NewMailer
 	NewMailer = func(*config.Config) mail.Sender { return box }
 	t.Cleanup(func() { NewMailer = old })
