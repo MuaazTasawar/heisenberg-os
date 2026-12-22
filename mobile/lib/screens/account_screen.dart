@@ -6,6 +6,7 @@ import '../services/api_service.dart';
 import '../theme.dart';
 import '../widgets/form_message.dart';
 import '../widgets/panel.dart';
+import 'two_factor_screen.dart';
 
 /// Who is signed in, the leaderboard setting, and deleting the account (which app stores require
 /// to be possible from inside the app).
@@ -19,6 +20,8 @@ class AccountScreen extends StatefulWidget {
 class _AccountScreenState extends State<AccountScreen> {
   bool _saving = false;
   String? _error;
+  String? _emailMessage;
+  bool _resending = false;
 
   Future<void> _setHidden(bool hidden) async {
     setState(() {
@@ -32,6 +35,22 @@ class _AccountScreenState extends State<AccountScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _resend() async {
+    setState(() => _resending = true);
+    String message;
+    try {
+      await context.read<AuthProvider>().resendVerification();
+      message = 'A new link is on its way.';
+    } on ApiException catch (error) {
+      message = error.message;
+    }
+    if (!mounted) return;
+    setState(() {
+      _resending = false;
+      _emailMessage = message;
+    });
   }
 
   Future<void> _delete() async {
@@ -60,6 +79,38 @@ class _AccountScreenState extends State<AccountScreen> {
                       _Fact('Username', user.username),
                       _Fact('Email', user.email),
                     ],
+                  ),
+                ),
+                if (user.emailUnverified) ...[
+                  const SizedBox(height: 16),
+                  Panel(
+                    title: 'VERIFY YOUR EMAIL',
+                    subtitle: 'Open the link we sent to ${user.email}. Without a verified address you may not get back in if you forget your password.',
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _emailMessage != null
+                          ? Text(_emailMessage!, style: const TextStyle(color: AppColors.gold))
+                          : OutlinedButton(
+                              onPressed: _resending ? null : _resend,
+                              style: OutlinedButton.styleFrom(foregroundColor: AppColors.gold),
+                              child: const Text('Send it again'),
+                            ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Panel(
+                  title: 'TWO-FACTOR SIGN-IN',
+                  subtitle: user.twoFactorEnabled
+                      ? 'On. Signing in takes your password and a code from your authenticator app.'
+                      : 'Off. Turn it on to ask for a code from your phone at every sign-in.',
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TwoFactorScreen())),
+                      style: OutlinedButton.styleFrom(foregroundColor: AppColors.gold),
+                      child: Text(user.twoFactorEnabled ? 'Turn it off' : 'Set it up'),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),

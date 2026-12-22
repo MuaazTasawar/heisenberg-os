@@ -144,6 +144,88 @@ void main() {
     expect(find.textContaining('of 1 empires', findRichText: true), findsOneWidget);
   });
 
+  testWidgets('a player with two-factor sign-in enters a code', (tester) async {
+    final codes = <String>[];
+    final server = Harness((request) async {
+      switch ('${request.method} ${request.url.path}') {
+        case 'POST /api/v1/auth/login':
+          return reply(<String, Object?>{'two_factor_required': true, 'challenge': 'signed'});
+        case 'POST /api/v1/auth/login/2fa':
+          codes.add(request.body);
+          return reply(<String, Object?>{
+            'token': 'jwt',
+            'user': <String, Object?>{'username': 'walter', 'email': 'walter@example.com', 'alias': 'Heisenberg'},
+          });
+        case 'GET /api/v1/game/state':
+          return reply(gameStateJson());
+      }
+      return reply(null, status: 404);
+    }, token: null);
+    await _boot(tester, server);
+    await _signIn(tester);
+
+    expect(find.text('SECOND LOCK'), findsOneWidget);
+    await tester.tap(find.text('SIGN IN'));
+    await tester.pump();
+    expect(find.text('Enter the code.'), findsOneWidget);
+    expect(codes, isEmpty);
+
+    await tester.enterText(find.byType(TextField).last, '123456');
+    await tester.tap(find.text('SIGN IN'));
+    await _settle(tester);
+    expect(codes.single, allOf(contains('signed'), contains('123456')));
+    expect(find.text('Dirty money'), findsOneWidget);
+    expect(find.text('SECOND LOCK'), findsNothing);
+  });
+
+  testWidgets('two-factor sign-in is set up from the account screen', (tester) async {
+    final server = Harness((request) async {
+      switch ('${request.method} ${request.url.path}') {
+        case 'POST /api/v1/auth/login':
+          return reply(<String, Object?>{
+            'token': 'jwt',
+            'user': <String, Object?>{'username': 'walter', 'email': 'walter@example.com', 'alias': 'Heisenberg', 'email_unverified': true},
+          });
+        case 'GET /api/v1/game/state':
+          return reply(gameStateJson());
+        case 'POST /api/v1/auth/verify-email/resend':
+          return reply(null, status: 202);
+        case 'POST /api/v1/auth/2fa/setup':
+          return reply(<String, Object?>{'secret': 'ABCDEFGH', 'otpauth_url': 'otpauth://totp/x'});
+        case 'POST /api/v1/auth/2fa/enable':
+          return reply(<String, Object?>{'recovery_codes': <String>['AAAABBBB-CCCCDDDD']});
+      }
+      return reply(null, status: 404);
+    }, token: null);
+    await _boot(tester, server);
+    await _signIn(tester);
+    await tester.tap(find.byTooltip('Account'));
+    await _settle(tester);
+
+    expect(find.text('VERIFY YOUR EMAIL'), findsOneWidget);
+    await tester.tap(find.text('Send it again'));
+    await _settle(tester);
+    expect(find.text('A new link is on its way.'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Set it up'), 100, scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.text('Set it up'));
+    await _settle(tester);
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    expect(find.text('Enter your password.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'secret-password');
+    await tester.tap(find.text('Continue'));
+    await _settle(tester);
+    expect(find.text('ABCDEFGH'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.tap(find.text('Turn it on'));
+    await _settle(tester);
+    expect(find.text('AAAABBBB-CCCCDDDD'), findsOneWidget);
+    await tester.tap(find.text('I have saved them'));
+    await _settle(tester);
+    expect(find.text('Turn it off'), findsOneWidget);
+  });
+
   testWidgets('the account can be deleted from inside the app', (tester) async {
     final seen = <String>[];
     final server = _server(seen: seen);
@@ -154,6 +236,9 @@ void main() {
     await _settle(tester);
     expect(find.text('walter@example.com'), findsOneWidget);
 
+    await tester.scrollUntilVisible(find.text('Delete my account'), 100, scrollable: find.byType(Scrollable).last);
+    await tester.ensureVisible(find.text('Delete my account'));
+    await tester.pump();
     await tester.tap(find.text('Delete my account'));
     await _settle(tester);
     await tester.tap(find.text('Delete'));

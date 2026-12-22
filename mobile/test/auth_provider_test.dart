@@ -380,4 +380,27 @@ void main() {
       expect(await setup.tokens.read(), 'jwt-1');
     });
   });
+
+  group('two-factor sign-in', () {
+    test('the password alone signs nobody in', () async {
+      final setup = Setup((request) async => reply(ok(<String, Object?>{'two_factor_required': true, 'challenge': 'signed'})));
+      expect(await setup.auth.login(email: 'walt@example.com', password: 'secret-password'), 'signed');
+      expect(setup.auth.isAuthenticated, isFalse);
+      expect(await setup.tokens.read(), isNull);
+    });
+
+    test('the code does', () async {
+      final setup = Setup((request) async => reply(ok(<String, Object?>{'token': 'jwt-1', 'user': walter})));
+      await setup.auth.finishLogin(challenge: 'signed', code: '123456');
+      expect(setup.auth.isAuthenticated, isTrue);
+      expect(await setup.tokens.read(), 'jwt-1');
+      expect(jsonDecode(setup.requests.single.body), <String, Object?>{'challenge': 'signed', 'code': '123456'});
+    });
+
+    test('an expired first step is reported, not treated as a lost session', () async {
+      final setup = Setup((request) async => reply(failure('this sign-in took too long - enter your password again'), status: 401));
+      await expectLater(setup.auth.finishLogin(challenge: 'old', code: '123456'), throwsA(apiError(ApiErrorKind.unauthorized)));
+      expect(setup.auth.notice, isNull);
+    });
+  });
 }

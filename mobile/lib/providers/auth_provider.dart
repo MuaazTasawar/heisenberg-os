@@ -12,7 +12,14 @@ enum AuthStatus {
 
 /// The signed-in player, as the API describes them.
 class SessionUser {
-  const SessionUser({required this.username, required this.email, required this.alias, this.leaderboardHidden = false});
+  const SessionUser({
+    required this.username,
+    required this.email,
+    required this.alias,
+    this.leaderboardHidden = false,
+    this.emailUnverified = false,
+    this.twoFactorEnabled = false,
+  });
 
   factory SessionUser.fromJson(Map<String, dynamic> json) {
     String text(String key) {
@@ -25,6 +32,8 @@ class SessionUser {
       email: text('email'),
       alias: text('alias'),
       leaderboardHidden: json['leaderboard_hidden'] == true,
+      emailUnverified: json['email_unverified'] == true,
+      twoFactorEnabled: json['two_factor_enabled_at'] is String,
     );
   }
 
@@ -34,6 +43,12 @@ class SessionUser {
 
   /// Kept off the public leaderboard.
   final bool leaderboardHidden;
+
+  /// The server can send email and is waiting for this address to be verified.
+  final bool emailUnverified;
+
+  /// Signing in takes a code from an authenticator app too.
+  final bool twoFactorEnabled;
 
   /// The name to greet the player with.
   String get displayName => alias.isNotEmpty ? alias : username;
@@ -77,12 +92,26 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Throws [ApiException] with a message for the player when signing in fails.
-  Future<void> login({required String email, required String password}) async {
+  /// Signs in. For players with two-factor sign-in it returns a challenge for [finishLogin] and
+  /// nobody is signed in yet; otherwise it returns null. Throws [ApiException] with a message for
+  /// the player when signing in fails.
+  Future<String?> login({required String email, required String password}) async {
     final data = dataMap(await _api.post('/auth/login', <String, String>{
       'email': email.trim(),
       'password': password,
     }));
+    final challenge = data['challenge'];
+    if (challenge is String && challenge.isNotEmpty) return challenge;
+    await _startSession(data);
+    return null;
+  }
+
+  /// The second step of signing in. [ApiErrorKind.unauthorized] means the first step must be repeated.
+  Future<void> finishLogin({required String challenge, required String code}) async {
+    await _startSession(dataMap(await _api.post('/auth/login/2fa', <String, String>{'challenge': challenge, 'code': code})));
+  }
+
+  Future<void> _startSession(Map<String, dynamic> data) async {
     final token = data['token'];
     if (token is! String || token.isEmpty) {
       throw const ApiException(ApiErrorKind.malformed, 'The server sent an answer the app did not understand.');
@@ -127,6 +156,47 @@ class AuthProvider extends ChangeNotifier {
   /// address has an account. Throws [ApiException] when it cannot (no mail server, say).
   Future<void> requestPasswordReset(String email) async {
     await _api.post('/auth/password-reset', <String, String>{'email': email.trim().toLowerCase()});
+  }
+
+  /// Asks for another verification email.
+  Future<void> resendVerification() async {
+    await _api.post('/auth/verify-email/resend');
+  }
+
+  /// Starts the two-factor setup and returns the key for the player's authenticator app.
+  Future<String> setupTwoFactor(String password) async {
+    final data = dataMap(await _api.post('/auth/2fa/setup', <String, String>{'password': password}));
+    final secret = data['secret'];
+    if (secret is! String || secret.isEmpty) {
+      throw const ApiException(ApiErrorKind.malformed, 'The server sent an answer the app did not understand.');
+    }
+    return secret;
+  }
+
+  /// Turns two-factor sign-in on and returns the recovery codes, which cannot be asked for again.
+  Future<List<String>> enableTwoFactor(String code) async {
+    final data = dataMap(await _api.post('/auth/2fa/enable', <String, String>{'code': code}));
+    final codes = data['recovery_codes'];
+    final user = _user;
+    if (user != null) {
+      _become(
+        AuthStatus.authenticated,
+        SessionUser(
+          username: user.username,
+          email: user.email,
+          alias: user.alias,
+          leaderboardHidden: user.leaderboardHidden,
+          emailUnverified: user.emailUnverified,
+          twoFactorEnabled: true,
+        ),
+      );
+    }
+    return codes is List ? codes.whereType<String>().toList() : const <String>[];
+  }
+
+  Future<void> disableTwoFactor({required String password, required String code}) async {
+    final data = await _api.post('/auth/2fa/disable', <String, String>{'password': password, 'code': code});
+    _become(AuthStatus.authenticated, SessionUser.fromJson(dataMap(data)));
   }
 
   /// Shows or hides the player on the public leaderboard.

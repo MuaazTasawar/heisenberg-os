@@ -47,6 +47,11 @@ class ApiException implements Exception {
   String toString() => 'ApiException($kind, $statusCode): $message';
 }
 
+String _waitText(int seconds) {
+  if (seconds <= 90) return '$seconds second${seconds == 1 ? '' : 's'}';
+  return '${(seconds / 60).ceil()} minutes';
+}
+
 const Map<int, String> _statusMessages = <int, String>{
   400: 'That request was not valid.',
   401: 'Please sign in again.',
@@ -58,7 +63,7 @@ const Map<int, String> _statusMessages = <int, String>{
 };
 
 // For these a 401 is an ordinary answer ("wrong password", "not signed in"), not a lost session.
-final RegExp _authPath = RegExp(r'^/auth/(login|register|logout|me)/?$');
+final RegExp _authPath = RegExp(r'^/auth/(login|login/2fa|register|logout|me)/?$');
 
 /// The data of a successful answer as a map, or a [ApiErrorKind.malformed] error.
 Map<String, dynamic> dataMap(Object? data) {
@@ -229,7 +234,7 @@ class ApiService {
       final retryAfter = seconds != null && seconds > 0 ? seconds : null;
       final wait = retryAfter == null
           ? ' Please wait a moment.'
-          : ' Try again in $retryAfter second${retryAfter == 1 ? '' : 's'}.';
+          : ' Try again in ${_waitText(retryAfter)}.';
       return ApiException(
         ApiErrorKind.rateLimited,
         'Too many requests.$wait',

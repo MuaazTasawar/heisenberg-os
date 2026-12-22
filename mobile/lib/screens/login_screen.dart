@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../utils/validation.dart';
 import '../widgets/form_message.dart';
 import 'forgot_password_screen.dart';
+import 'login_code_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -40,10 +41,14 @@ class _LoginScreenState extends State<LoginScreen> {
     if (errors.isNotEmpty) return;
 
     final auth = context.read<AuthProvider>();
+    final navigator = Navigator.of(context);
     setState(() => _busy = true);
     try {
       // Signing in changes what the app shows, so there is nothing to navigate to from here.
-      await auth.login(email: _email.text, password: _password.text);
+      final challenge = await auth.login(email: _email.text, password: _password.text);
+      if (challenge == null) return;
+      final problem = await navigator.push(MaterialPageRoute<String>(builder: (_) => LoginCodeScreen(challenge: challenge)));
+      if (mounted && problem != null) setState(() => _formError = problem);
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _formError = error.message);
